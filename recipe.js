@@ -293,5 +293,62 @@
     return { steps: feedSteps.concat(steps), ingredients: ing, feeds: fed, starterG: starterG, scale: loaf / total, loafG: loaf };
   }
 
-  return { PRESETS: PRESETS, METHODS: METHODS, buildRecipe: buildRecipe, fromImported: fromImported };
+
+  // ---------- a recipe made of stages ----------
+  // Same result shape as fromImported, with the ingredients grouped by stage. See staged.js.
+  function fromStaged(recipe, presetId, opts) {
+    opts = opts || {};
+    var total = 0;
+    recipe.stages.forEach(function (st) { if (!st.consumed) (st.ingredients || []).forEach(function (i) { if (i.g != null) total += i.g; }); });
+    var loaf = opts.loafG > 0 ? opts.loafG : total, scale = total > 0 ? loaf / total : 1;
+    function rnd(g, up) {
+      var v = g * scale;
+      if (v >= 10) return up ? Math.ceil(v - 1e-9) : Math.round(v);
+      return (up ? Math.ceil(v * 10 - 1e-9) : Math.round(v * 10)) / 10;
+    }
+    var byId = {};
+    recipe.stages.forEach(function (st) { byId[st.id] = st; });
+    function items(st) {
+      return (st.ingredients || []).map(function (i) {
+        return i.g != null ? { name: i.name, g: rnd(i.g, i.roundUp), type: i.type } : { name: i.name, text: i.qty, type: i.type };
+      });
+    }
+    function weight(id) {
+      var st = byId[id], w = 0;
+      items(st).forEach(function (i) { if (i.g != null) w += i.g; });
+      (st.includes || []).forEach(function (inc) { w += weight(inc); });
+      return w;
+    }
+    function lines(useIds, includeIds) {
+      var out = [];
+      (includeIds || []).forEach(function (id) { out.push({ name: byId[id].name, g: weight(id), included: true }); });
+      (useIds || []).forEach(function (id) { out = out.concat(items(byId[id])); });
+      return out;
+    }
+    function fmt(text) {
+      var o = {};
+      Object.keys(text || {}).forEach(function (l) { o[l] = String(text[l]).replace(/\{g:(\d+)\}/g, function (m, n) { return Calc.formatG(Math.round(+n * scale)); }); });
+      return o;
+    }
+    var steps = recipe.steps.map(function (s) {
+      return {
+        id: s.id, stage: s.stage, nome: s.name, tipo: 'attesa',
+        durata: { min: s.minutes.min, target: s.minutes.target, max: s.minutes.max },
+        sensibileTemperatura: !s.temperatureFixed, foto: s.photo || 'pane',
+        istruzioni: fmt(s.instructions), segnale: fmt(s.signal),
+        stimato: !!s.estimated, grammi: lines(s.uses, s.includes)
+      };
+    });
+    var stages = recipe.stages.map(function (st) {
+      return { id: st.id, name: st.name, consumed: !!st.consumed, items: lines(null, st.includes).concat(items(st)) };
+    });
+    var flat = [];
+    recipe.stages.forEach(function (st) {
+      if (st.consumed) return;
+      items(st).forEach(function (i) { if (i.g != null) flat.push({ name: (i.name && (i.name.en || i.name.it)) || '', g: i.g, type: i.type || 'other' }); });
+    });
+    return { steps: steps, ingredients: flat, stages: stages, feeds: {}, starterG: 0, scale: scale, loafG: loaf };
+  }
+
+  return { PRESETS: PRESETS, METHODS: METHODS, buildRecipe: buildRecipe, fromImported: fromImported, fromStaged: fromStaged };
 });
