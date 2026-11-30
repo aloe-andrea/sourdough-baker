@@ -11,6 +11,7 @@ A personal web app that plans a sourdough bake backwards from the time you want 
 - **Calendar.** Exports every step with alarms (10 minutes before and on time) as an `.ics` file.
 - **Welcome and questions.** A welcome on the first launch, then "what do you want to bake today?" with your last recipe, a few suggested recipes, or a link or text to paste. After the recipe, it asks which leaven you use.
 - **Any step can be the current one.** Swipe sideways on Now to preview the other steps, and set one as the current step; the steps before it count as done.
+- **Recipes in stages.** A recipe can be made of stages with their own ingredients and steps (the classic panettone is built in: starter, aroma, two doughs, fixed 26 to 28 degree rises). Other staged recipes can come from an AI answer in the same JSON format (see `staged.js`).
 - **Four steps.** Recipe, When, Confirm, Cook. A running plan opens straight on the current step, with Now, Plan and Ingredients as tabs.
 - **Night hours.** The plan is made first; if some steps fall between 23:00 and 07:00 the Confirm screen says so, lists them, and lets you start anyway or replan without night steps.
 - **Starter or yeast, both ways.** A yeast recipe can run on your starter and a starter recipe on fresh yeast, with a switch on the recipe card.
@@ -39,6 +40,7 @@ node tests/convert.test.js
 node tests/flow.test.js
 node tests/i18n.test.js
 node tests/catalog.test.js
+node tests/staged.test.js
 node tests/relay.test.mjs
 ```
 
@@ -55,7 +57,8 @@ The planner is plain JavaScript with no dependencies. It finds plans with dynami
 | `ics.js` | Calendar export |
 | `convert.js` | Yeast to starter and starter to yeast conversion |
 | `flow.js` | Which screen opens, old saved screens, the night check |
-| `catalog.js` | Suggested starter recipes |
+| `staged.js` | Recipes in stages: checking and converting |
+| `catalog.js` | Suggested recipes, including the panettone |
 | `i18n.js` | Texts, English and Italian |
 | `app.js`, `index.html`, `styles.css` | Interface |
 | `assets/img/`, `assets/fonts/` | Photos and fonts (Bricolage Grotesque, DM Sans, both open licence) |

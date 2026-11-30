@@ -44,27 +44,32 @@
 
   // ---------- recipe and leaven ----------
   function currentRecipe() { return S.recipes.filter(function (r) { return r.id === S.recipeId; })[0] || null; }
-  function origKind(r) { return !r ? null : Convert.isYeastRecipe(r) ? 'yeast' : Convert.isStarterRecipe(r) ? 'starter' : null; }
+  function isStaged(r) { return !!(r && r.kind === 'staged'); }
+  function rname(r) { return !r ? '' : (r.name && typeof r.name === 'object') ? L(r.name) : r.name; }
+  function origKind(r) { return !r || isStaged(r) ? null : Convert.isYeastRecipe(r) ? 'yeast' : Convert.isStarterRecipe(r) ? 'starter' : null; }
   function leavenMode() { return S.leaven || 'starter'; }
   function build() {
     var r = currentRecipe(), kind = origKind(r);
     CONV = null;
     if (kind === 'yeast' && leavenMode() === 'starter') CONV = Convert.yeastToStarter(r, t('ty.starter'));
     else if (kind === 'starter' && leavenMode() === 'yeast') CONV = Convert.starterToYeast(r, t('ty.yeastFresh'), t('ty.water'));
-    BUILT = r ? Recipe.fromImported(CONV ? CONV.recipe : r, S.preset, { loafG: S.loafG }) : null;
+    BUILT = !r ? null : isStaged(r) ? Recipe.fromStaged(r, S.preset, { loafG: S.loafG }) : Recipe.fromImported(CONV ? CONV.recipe : r, S.preset, { loafG: S.loafG });
     return BUILT;
   }
   function currentSteps() { return BUILT ? BUILT.steps : []; }
   function waterStepId() {
+    if (isStaged(currentRecipe())) return null;
     var st = currentSteps().filter(function (x) { return x.id.indexOf('rinfresco') !== 0 && (x.grammi || []).some(function (g) { return g.type === 'water'; }); })[0];
     return st ? st.id : null;
   }
   function waterC() { return Calc.waterTempCheck({ ddt: S.ddt, room: S.tempC }); }
+  function itemName(x) { return x.key ? t('ty.' + x.key) : (x.name && typeof x.name === 'object') ? L(x.name) : x.name; }
+  function itemLabel(x) { return itemName(x) + ' ' + (x.text ? L(x.text) : Calc.formatG(x.g)); }
   function gramsText(st) {
-    return (st.grammi || []).map(function (x) { return (x.key ? t('ty.' + x.key) : x.name) + ' ' + Calc.formatG(x.g); }).join(' · ');
+    return (st.grammi || []).map(itemLabel).join(' · ');
   }
   function needList(st) {
-    var out = (st.grammi || []).map(function (x) { return (x.key ? t('ty.' + x.key) : x.name) + ' ' + Calc.formatG(x.g); });
+    var out = (st.grammi || []).map(itemLabel);
     if (st.id === waterStepId()) out.push(t('step.water', { c: waterC().c }));
     return out;
   }
@@ -135,7 +140,7 @@
 
   function setChrome(v) {
     if (!v) return;
-    $('#topTitle').textContent = v === 'now' ? (currentRecipe() ? currentRecipe().name : '') : (BAR[v] ? t(BAR[v]) : '');
+    $('#topTitle').textContent = v === 'now' ? rname(currentRecipe()) : (BAR[v] ? t(BAR[v]) : '');
     var n = DOTS[v];
     $('#dots').hidden = !n;
     $('#dots').querySelectorAll('i').forEach(function (d, i) { d.className = n && i === n - 1 ? 'on' : ''; });
@@ -261,7 +266,7 @@
     $('#pasteLabel').textContent = t(r ? 'imp.pasteNew' : 'imp.paste');
     $('#lastBox').hidden = !r;
     if (r) {
-      $('#lastName').textContent = r.name;
+      $('#lastName').textContent = rname(r);
       $('#lastSub').textContent = t('card.grams', { g: Calc.formatG(Calc.totalWeight(r.ingredients)) });
       $('#lastOthers').hidden = S.recipes.length < 2;
     }
@@ -414,6 +419,10 @@
     var rid = 'cat-' + id, lang = I18n.get(), entry = Catalog.find(id);
     if (!entry) return;
     var rec = S.recipes.filter(function (r) { return r.id === rid; })[0];
+    if (!rec && entry.staged) {
+      rec = Staged.toRecipe(entry.staged).recipe; rec.id = rid; rec.savedAt = Date.now();
+      S.recipes = [rec].concat(S.recipes).slice(0, 5);
+    }
     if (!rec) {
       var parsed = RecipeImport.parseText(Catalog.text(id, lang)).recipe;
       rec = { id: rid, name: entry.name[lang] || entry.name.en, ingredients: parsed.ingredients, steps: parsed.steps, bake: parsed.bake, savedAt: Date.now() };
@@ -481,13 +490,35 @@
     return frag;
   }
 
+  // the dough: one list, or one card per stage for a recipe in stages
+  function appendDough(box, b, label) {
+    if (!b.stages) {
+      var card = el('div', 'card'); card.appendChild(doughRows(b));
+      if (label) box.appendChild(txt('div', 'label', t('ing.dough')));
+      box.appendChild(card);
+      return;
+    }
+    b.stages.forEach(function (st) {
+      box.appendChild(txt('div', 'label', L(st.name)));
+      var card = el('div', 'card');
+      st.items.forEach(function (i) {
+        var row = el('div', 'row');
+        row.appendChild(txt('span', '', itemName(i)));
+        row.appendChild(txt('span', 'v', i.text ? L(i.text) : Calc.formatG(i.g)));
+        card.appendChild(row);
+      });
+      box.appendChild(card);
+    });
+  }
+
   function renderCard() {
     var r = currentRecipe(), b = BUILT;
     if (!r || !b) { show('import', { reset: true }); return; }
-    $('#cardTitle').textContent = r.name;
+    $('#cardTitle').textContent = rname(r);
     $('#cardSub').textContent = t('card.grams', { g: Calc.formatG(b.loafG) });
     renderLeaven($('#cardLeaven'));
-    var list = $('#cardList'); list.innerHTML = ''; list.appendChild(doughRows(b));
+    var list = $('#cardList'); list.innerHTML = ''; appendDough(list, b, true);
+    $('#cardEdit').hidden = isStaged(r);
     paintPhotos();
   }
 
@@ -495,7 +526,7 @@
     var box = $('#recipeList'); box.innerHTML = '';
     S.recipes.forEach(function (rec) {
       var row = el('button', 'row'); row.type = 'button';
-      row.appendChild(txt('span', '', rec.name));
+      row.appendChild(txt('span', '', rname(rec)));
       row.appendChild(txt('span', 'v', rec.id === S.recipeId ? '✓' : ''));
       row.addEventListener('click', function () {
         if (rec.id === S.recipeId && S.started) { goBack(); return; }
@@ -524,7 +555,7 @@
     if (pending.target == null || pending.target <= Date.now()) pending.target = S.target > Date.now() ? S.target : defaultTarget();   // never offer a time in the past
     $('#target').value = toLocalInput(pending.target);
     $('#target').min = toLocalInput(Date.now());
-    $('#recipeName').textContent = currentRecipe().name;
+    $('#recipeName').textContent = rname(currentRecipe());
     $('#whenMsg').innerHTML = '';
     $('#optNow').className = 'opt' + (whenMode === 'now' ? ' on' : '');
     $('#optPick').className = 'opt' + (whenMode === 'pick' ? ' on' : '');
@@ -869,11 +900,10 @@
     var r = currentRecipe(), b = BUILT, body = $('#ingBody');
     body.innerHTML = '';
     if (!r || !b) return;
-    $('#ingTitle').textContent = r.name;
+    $('#ingTitle').textContent = rname(r);
     $('#ingSub').textContent = t('card.grams', { g: Calc.formatG(b.loafG) });
     renderLeaven($('#ingLeaven'));
-    var dough = el('div', 'card'); dough.appendChild(doughRows(b));
-    body.appendChild(txt('div', 'label', t('ing.dough'))); body.appendChild(dough);
+    appendDough(body, b, true);
     var feeds = b.steps.filter(function (x) { return x.id.indexOf('rinfresco') === 0; });
     if (feeds.length) {
       body.appendChild(txt('div', 'label', t('ing.feeds')));
@@ -884,6 +914,7 @@
       body.appendChild(fc);
       if (b.feeds.scaledUp) body.appendChild(txt('p', 'hint', t('ing.scaledUp')));
     }
+    if (isStaged(r)) return;
     var w = waterC();
     body.appendChild(txt('p', 'hint', t('ing.water', { c: w.c, d: S.ddt })));
     if (w.warning) body.appendChild(txt('p', 'hint', t(w.warning === 'hot' ? 'ing.waterHot' : 'ing.waterCold')));
@@ -980,9 +1011,20 @@
     $('#lastOthers').addEventListener('click', function () { show('recipes'); });
     $('#aiLink').addEventListener('click', function () { $('#aiMsg').innerHTML = ''; show('ai'); });
     $('#copyPrompt').addEventListener('click', function () {
-      copyText(RecipeImport.promptFor(I18n.get())).then(function () { toast(t('recipe.copied')); }, function () { $('#recipeJson').value = RecipeImport.promptFor(I18n.get()); });
+      var full = RecipeImport.promptFor(I18n.get()) + '\n\n' + Staged.promptFor(I18n.get());
+      copyText(full).then(function () { toast(t('recipe.copied')); }, function () { $('#recipeJson').value = full; });
     });
     $('#readJson').addEventListener('click', function () {
+      var raw = $('#recipeJson').value, obj = null;
+      try { obj = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch (e) { obj = null; }
+      if (obj && Array.isArray(obj.stages)) {
+        var sr = Staged.toRecipe(obj);
+        if (!sr.recipe) { showMsgs($('#aiMsg'), sr.errors.map(function (e) { return { code: e.code, detail: e.detail }; }), []); return; }
+        var rec = sr.recipe; rec.id = 'ai' + Date.now().toString(36); rec.savedAt = Date.now();
+        if (!rec.name) rec.name = t('recipe.untitled');
+        S.recipes = [rec].concat(S.recipes).slice(0, 5); useRecipe(rec.id); afterPick({ reset: true });
+        return;
+      }
       var r = RecipeImport.fromJson($('#recipeJson').value);
       if (r.errors && r.errors.length) { showMsgs($('#aiMsg'), r.errors, []); return; }
       openReview(r.recipe, r.warnings);
