@@ -288,4 +288,14 @@ test('calendario: le righe lunghe vanno a capo entro 75 byte, anche con accenti'
   assert.ok(unfolded.includes('più che raddoppiato'));
 });
 
+test('un passo piu corto della griglia di 15 minuti (cottura di 10 minuti) si puo pianificare', () => {
+  const step = (id, min, max) => ({ id, nome: id, tipo: 'attesa', durata: { min, target: min, max }, sensibileTemperatura: false });
+  const steps = [step('lievita', 120, 120), step('cuoci', 10, 10)];
+  const p = Planner.plan({ steps, target: SAT_13 + 24 * 60 * MIN, tempC: 22, quiet: null, now: SAT_13, done: {} });
+  assert.strictEqual(p.ok, true);
+  checkChain(p);
+  const e = Planner.earliest({ steps, tempC: 22, quiet: null, start: SAT_13 });
+  assert.strictEqual(e.ok, true);
+});
+
 console.log('\n' + passed + ' test passati' + (process.exitCode ? ', con errori' : ''));

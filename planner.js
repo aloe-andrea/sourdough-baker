@@ -94,7 +94,7 @@
     var last = new Uint8Array(K); last[K - 1] = 1; R[n] = last;
     for (i = n - 1; i >= lo; i--) {
       dLo[i] = Math.max(1, Math.ceil(Math.max(0, rs[i].lo * MIN - TOL) / GRID - 1e-9));
-      dHi[i] = Math.floor(rs[i].hi * MIN / GRID + 1e-9);
+      dHi[i] = Math.max(dLo[i], Math.floor((rs[i].hi * MIN + TOL) / GRID + 1e-9));   // a step shorter than the grid still takes one slot
       var presence = steps[i].richiedePresenza !== false;
       var row = new Uint8Array(K), next = R[i + 1];
       for (k = 0; k < K; k++) {
@@ -261,7 +261,7 @@
       }
       for (i = 1; i < n && any; i++) {
         var dLo = Math.max(1, Math.ceil(Math.max(0, rs[i].lo * MIN - TOL) / GRID - 1e-9));
-        var dHi = Math.floor(rs[i].hi * MIN / GRID + 1e-9);
+        var dHi = Math.max(dLo, Math.floor((rs[i].hi * MIN + TOL) / GRID + 1e-9));
         var last = i === n - 1, presNext = !last && steps[i + 1].richiedePresenza !== false;
         var nxt = new Uint8Array(K); any = false;
         for (k = 0; k < K; k++) {
