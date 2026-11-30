@@ -9,6 +9,7 @@
   var DEFAULTS = {
     lang: 'en', target: null, preset: 'uno11-uno12', recipes: [], recipeId: null, loafG: null, leaven: null, ddt: 25, tempC: 22,
     quietOn: true, quiet: { start: '23:00', end: '07:00' }, avoidNight: false, started: false, nowMode: false,
+    welcomed: false, leavenPref: null,
     done: {}, view: 'import'
   };
 
@@ -23,6 +24,7 @@
       st.started = ['now', 'plan', 'ingredients'].indexOf(raw.view) >= 0;
       if (st.started) st.avoidNight = raw.quietOn !== false;
     }
+    if (raw.welcomed === undefined && (raw.recipes || []).length) st.welcomed = true;      // not a first launch
     delete st.useStarter; delete st.intro; delete st.hint;
     return st;
   }
@@ -126,14 +128,14 @@
   // ---------- views ----------
   var VIEWS = Flow.VIEWS;
   var COOK = ['now', 'plan', 'ingredients'];
-  var THEME = { import: 'y', ai: 'y', card: 'y', home: 'y', review: 'c', recipes: 'c', advanced: 'c', ingredients: 'c', confirm: 'bur', now: 'bur', plan: 'bur' };
-  var DOTS = { import: 1, card: 1, home: 2, confirm: 3 };
-  var BAR = { import: 'bar.import', ai: 'bar.ai', card: 'bar.card', review: 'bar.review', recipes: 'bar.recipes', home: 'bar.when', advanced: 'bar.custom', confirm: 'bar.confirm', plan: 'tab.plan', ingredients: 'tab.ing' };
+  var THEME = { welcome: 'y', suggest: 'y', leaven: 'y', import: 'y', ai: 'y', card: 'y', home: 'y', review: 'c', recipes: 'c', advanced: 'c', ingredients: 'c', confirm: 'bur', now: 'bur', plan: 'bur' };
+  var DOTS = { import: 1, leaven: 1, card: 1, home: 2, confirm: 3 };
+  var BAR = { leaven: 'bar.leaven', suggest: 'bar.suggest', import: 'bar.import', ai: 'bar.ai', card: 'bar.card', review: 'bar.review', recipes: 'bar.recipes', home: 'bar.when', advanced: 'bar.custom', confirm: 'bar.confirm', plan: 'tab.plan', ingredients: 'tab.ing' };
   var THEME_COLOR = { y: '#F4C24B', c: '#FBF3E1', bur: '#5E1420' };
 
   function setChrome(v) {
     if (!v) return;
-    $('#topTitle').textContent = v === 'now' ? (currentRecipe() ? currentRecipe().name : '') : t(BAR[v]);
+    $('#topTitle').textContent = v === 'now' ? (currentRecipe() ? currentRecipe().name : '') : (BAR[v] ? t(BAR[v]) : '');
     var n = DOTS[v];
     $('#dots').hidden = !n;
     $('#dots').querySelectorAll('i').forEach(function (d, i) { d.className = n && i === n - 1 ? 'on' : ''; });
@@ -162,6 +164,9 @@
 
   function renderView(v) {
     if (v === 'import') openImport();
+    else if (v === 'welcome') paintPhotos();
+    else if (v === 'suggest') renderSuggest();
+    else if (v === 'leaven') renderLeavenChoice();
     else if (v === 'card') renderCard();
     else if (v === 'review') renderReview();
     else if (v === 'recipes') renderRecipes();
@@ -190,19 +195,24 @@
   }
 
   var lastDone = 0;
-  function markDone(id) {
-    if (Date.now() - lastDone < 600) return;
-    lastDone = Date.now(); dayIdx = null;
-    var next = Object.assign({}, S.done);
-    next[id] = Date.now();
+  function redrawCook() { if (view === 'now') renderNow(); else if (view === 'plan') renderPlan(); }
+  function applyDone(next) {
     var res = compute(next, S.avoidNight);
-    if (!res.ok) { toast(t('toast.impossible')); return; }
+    if (!res.ok) { toast(t('toast.impossible')); return false; }
     S.done = next;
     if (res.target !== S.target) { toast(t('toast.moved', { day: dayMid(res.target), t: hhmm(res.target) })); S.target = res.target; }
-    save(); recompute();
-    if (view === 'now') renderNow(); else renderPlan();
+    save(); recompute(); dayIdx = null; redrawCook();
+    return true;
+  }
+  function markDone(id) {
+    if (Date.now() - lastDone < 600) return;
+    lastDone = Date.now();
+    var next = Object.assign({}, S.done);
+    next[id] = Date.now();
+    applyDone(next);
   }
 
+  // a step before the current one: go back to it (it and the later ones are not done any more)
   function unmarkDone(id) {
     var steps = currentSteps(), idx = -1;
     steps.forEach(function (s, i) { if (s.id === id) idx = i; });
@@ -211,7 +221,21 @@
       var j = -1; steps.forEach(function (s, i) { if (s.id === k) j = i; });
       if (j < idx) next[k] = S.done[k];
     });
-    S.done = next; save(); recompute(); renderPlan();
+    S.done = next; save(); recompute(); dayIdx = null; redrawCook();
+  }
+
+  // make any step the current one: the steps before it count as done
+  function setCurrent(id) {
+    var steps = currentSteps(), idx = -1;
+    steps.forEach(function (s, i) { if (s.id === id) idx = i; });
+    var a = activeStep(), ai = steps.length;
+    if (a) steps.forEach(function (s, i) { if (s.id === a.id) ai = i; });
+    if (idx < 0 || idx === ai) return;
+    if (idx < ai) { unmarkDone(id); return; }
+    if (!confirm(t('cur.confirm', { n: idx - ai }))) return;
+    var next = Object.assign({}, S.done);
+    for (var k = ai; k < idx; k++) next[steps[k].id] = Date.now();
+    applyDone(next);
   }
 
   // ---------- recipe import ----------
@@ -232,6 +256,9 @@
   function openImport() {
     $('#importMsg').innerHTML = '';
     var r = currentRecipe();
+    $('#impTitle').textContent = t(r ? 'st.titleHave' : 'st.titleNone');
+    $('#impSub').textContent = t(r ? 'st.subHave' : 'st.subNone');
+    $('#pasteLabel').textContent = t(r ? 'imp.pasteNew' : 'imp.paste');
     $('#lastBox').hidden = !r;
     if (r) {
       $('#lastName').textContent = r.name;
@@ -363,7 +390,48 @@
     S.recipes = [rec].concat(S.recipes.filter(function (r) { return r.id !== rec.id; })).slice(0, 5);
     useRecipe(rec.id);
     RV = null;
-    show('card', { reset: true });
+    afterPick({ reset: true });
+  }
+
+  // after a recipe is chosen the app asks which leaven the user has (when the recipe has one to adapt)
+  var LV = { choice: 'starter' };
+  function afterPick(opt) { show(origKind(currentRecipe()) ? 'leaven' : 'card', opt); }
+  function pickRecipe(id, opt) { if (id !== S.recipeId) useRecipe(id); afterPick(opt); }
+  function renderLeavenChoice() {
+    var r = currentRecipe(), kind = origKind(r);
+    if (!r || !kind) { show(r ? 'card' : 'import', { reset: true }); return; }
+    LV.choice = S.leaven || S.leavenPref || 'starter';
+    function paint() {
+      [['starter', '#lvStarter', '#lvStarterTag'], ['yeast', '#lvYeast', '#lvYeastTag']].forEach(function (o) {
+        $(o[1]).className = 'opt' + (LV.choice === o[0] ? ' on' : '');
+        $(o[1]).setAttribute('aria-checked', String(LV.choice === o[0]));
+        $(o[2]).hidden = kind !== o[0];
+      });
+    }
+    LV.paint = paint; paint();
+  }
+  function suggestRecipe(id) {
+    var rid = 'cat-' + id, lang = I18n.get(), entry = Catalog.find(id);
+    if (!entry) return;
+    var rec = S.recipes.filter(function (r) { return r.id === rid; })[0];
+    if (!rec) {
+      var parsed = RecipeImport.parseText(Catalog.text(id, lang)).recipe;
+      rec = { id: rid, name: entry.name[lang] || entry.name.en, ingredients: parsed.ingredients, steps: parsed.steps, bake: parsed.bake, savedAt: Date.now() };
+      S.recipes = [rec].concat(S.recipes).slice(0, 5);
+    }
+    useRecipe(rid);
+    afterPick();
+  }
+  function renderSuggest() {
+    var box = $('#suggestList'); box.innerHTML = '';
+    Catalog.LIST.forEach(function (r) {
+      var row = el('button', 'row'); row.type = 'button';
+      var span = el('span'); span.appendChild(txt('b', '', r.name[I18n.get()] || r.name.en)); span.appendChild(txt('small', '', r.desc[I18n.get()] || r.desc.en));
+      row.appendChild(span);
+      row.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>');
+      row.addEventListener('click', function () { suggestRecipe(r.id); });
+      box.appendChild(row);
+    });
   }
 
   // a new recipe is in use: the plan being followed no longer applies
@@ -431,8 +499,7 @@
       row.appendChild(txt('span', 'v', rec.id === S.recipeId ? '✓' : ''));
       row.addEventListener('click', function () {
         if (rec.id === S.recipeId && S.started) { goBack(); return; }
-        if (rec.id !== S.recipeId) useRecipe(rec.id);
-        show('card', { reset: true });
+        pickRecipe(rec.id);
       });
       box.appendChild(row);
     });
@@ -648,6 +715,8 @@
   function nowButtons() {
     var a = activeStep(), onActive = NOW.idx === NOW.active;
     $('#nowDone').hidden = !(a && onActive && Date.now() >= a.inizio);
+    $('#nowSet').hidden = !a || onActive;
+    $('#nowSet').textContent = t(NOW.idx > NOW.active ? 'cur.set' : 'cur.restart');
     $('#nowBack').hidden = !a || onActive;
   }
 
@@ -659,7 +728,7 @@
     if (!a) {
       car.hidden = true; empty.hidden = false;
       $('#nowEmptyText').textContent = PLAN && PLAN.ok ? t('now.finished') : t('notice.none');
-      $('#nowBack').hidden = true;
+      $('#nowBack').hidden = true; $('#nowSet').hidden = true;
       done.hidden = !(PLAN && PLAN.ok); done.textContent = t('now.again'); done.dataset.mode = 'again';
       return;
     }
@@ -777,11 +846,12 @@
       if (need) detail.appendChild(txt('p', 'grams', need));
       detail.appendChild(txt('p', '', L(s.istruzioni)));
       detail.appendChild(txt('p', 'signal', L(s.segnale)));
-      var done = txt('button', '', t('act.done')); done.type = 'button';
-      done.addEventListener('click', function () { markDone(s.id); });
+      var isActive = activeStep() && activeStep().id === s.id;
+      var done = txt('button', '', isActive ? t('act.done') : t('cur.set')); done.type = 'button';
+      done.addEventListener('click', function () { if (isActive) markDone(s.id); else setCurrent(s.id); });
       detail.appendChild(done);
     } else {
-      var undo = txt('button', 'secondary', t('act.undo')); undo.type = 'button';
+      var undo = txt('button', 'secondary', t('cur.restart')); undo.type = 'button';
       undo.addEventListener('click', function () { unmarkDone(s.id); });
       detail.appendChild(undo);
     }
@@ -889,7 +959,6 @@
     $('#scrim').addEventListener('click', closeSheet);
     document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.tab); }); });
 
-    $('#useSample').addEventListener('click', function () { $('#recipeText').value = RecipeImport.SAMPLE[I18n.get()] || RecipeImport.SAMPLE.en; });
     $('#readText').addEventListener('click', function () {
       var text = $('#recipeText').value.trim();
       if (!text) { showMsgs($('#importMsg'), [{ code: 'no-text' }], []); return; }
@@ -898,7 +967,16 @@
       if (!r.recipe.ingredients.length) { showMsgs($('#importMsg'), [{ code: 'no-ingredients' }], []); return; }
       openReview(r.recipe, r.warnings);
     });
-    $('#lastBtn').addEventListener('click', function () { show('card'); });
+    $('#lastBtn').addEventListener('click', function () { afterPick(); });
+    $('#welGo').addEventListener('click', function () { S.welcomed = true; save(); show('import', { reset: true }); });
+    $('#suggestBtn').addEventListener('click', function () { show('suggest'); });
+    [['#lvStarter', 'starter'], ['#lvYeast', 'yeast']].forEach(function (o) {
+      $(o[0]).addEventListener('click', function () { LV.choice = o[1]; if (LV.paint) LV.paint(); });
+      $(o[0]).addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === $(o[0])) { e.preventDefault(); LV.choice = o[1]; if (LV.paint) LV.paint(); } });
+    });
+    $('#lvGo').addEventListener('click', function () {
+      S.leaven = LV.choice; S.leavenPref = LV.choice; save(); build(); recompute(); show('card');
+    });
     $('#lastOthers').addEventListener('click', function () { show('recipes'); });
     $('#aiLink').addEventListener('click', function () { $('#aiMsg').innerHTML = ''; show('ai'); });
     $('#copyPrompt').addEventListener('click', function () {
@@ -937,6 +1015,10 @@
     $('#nowDone').addEventListener('click', function () {
       if ($('#nowDone').dataset.mode === 'again') { resetPlan(); return; }
       var a = activeStep(); if (a) markDone(a.id);
+    });
+    $('#nowSet').addEventListener('click', function () {
+      var s = PLAN && PLAN.steps[NOW.idx];
+      if (s) setCurrent(s.id);
     });
     $('#nowBack').addEventListener('click', function () {
       var sl = $('#nowCarousel').children[NOW.active];

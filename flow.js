@@ -5,7 +5,7 @@
   'use strict';
 
   // Which screen opens, which old saved screen names still make sense, and what the Confirm step reports.
-  var VIEWS = ['import', 'ai', 'card', 'review', 'recipes', 'home', 'advanced', 'confirm', 'now', 'plan', 'ingredients'];
+  var VIEWS = ['welcome', 'import', 'suggest', 'leaven', 'ai', 'card', 'review', 'recipes', 'home', 'advanced', 'confirm', 'now', 'plan', 'ingredients'];
   var COOK = ['now', 'plan', 'ingredients'];
 
   function hm(s) { var p = String(s).split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
@@ -23,13 +23,14 @@
 
   function startView(state, planOk) {
     if (state && state.started && planOk && hasRecipe(state)) return 'now';
+    if (state && !state.welcomed && !hasRecipe(state)) return 'welcome';   // the very first launch
     return 'import';   // a new bake always starts from the recipe; the last recipe is offered there
   }
 
   function migrateView(view, state, planOk) {
     var fallback = hasRecipe(state) ? 'home' : 'import';
     if (COOK.indexOf(view) >= 0) return state && state.started && planOk && hasRecipe(state) ? view : fallback;
-    if (VIEWS.indexOf(view) >= 0) return hasRecipe(state) || view === 'import' || view === 'ai' ? view : 'import';
+    if (VIEWS.indexOf(view) >= 0) return hasRecipe(state) || ['import', 'ai', 'welcome', 'suggest'].indexOf(view) >= 0 ? view : 'import';
     return fallback;
   }
 

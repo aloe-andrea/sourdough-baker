@@ -20,24 +20,51 @@
     <button type="button" class="ib" id="btnMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
   </header>
 
+  <!-- 0. WELCOME -->
+  <main id="view-welcome" class="screen" hidden>
+    <div class="photo" data-img="loaf_00"></div>
+    <h1 data-i18n="wel.title"></h1>
+    <p class="sub" data-i18n="wel.lead"></p>
+    <div class="card">
+      <div class="how"><div class="num">1</div><div data-i18n="wel.p1"></div></div>
+      <div class="how"><div class="num">2</div><div data-i18n="wel.p2"></div></div>
+      <div class="how"><div class="num">3</div><div data-i18n="wel.p3"></div></div>
+    </div>
+    <div class="cta-wrap"><button type="button" class="btn" id="welGo" data-i18n="wel.go"></button></div>
+  </main>
+
   <!-- 1. RECIPE: import -->
   <main id="view-import" class="screen" hidden>
     <div class="photo" data-img="dough_00"></div>
-    <h1 data-i18n="imp.title"></h1>
-    <p class="sub" data-i18n="imp.sub"></p>
+    <h1 id="impTitle"></h1>
+    <p class="sub" id="impSub"></p>
     <div id="lastBox" hidden>
       <div class="label" data-i18n="imp.last"></div>
       <div class="card"><button type="button" class="row" id="lastBtn"><span><b id="lastName"></b><br><span class="soft small" id="lastSub"></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
       <button type="button" class="textlink" id="lastOthers" data-i18n="imp.others" hidden></button>
-      <div class="label" data-i18n="imp.new"></div>
     </div>
+    <div class="card"><button type="button" class="row" id="suggestBtn"><span><b data-i18n="st.suggest"></b><br><span class="soft small" data-i18n="st.suggestSub"></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="label" id="pasteLabel"></div>
     <div class="card pad"><textarea id="recipeText" rows="6" data-i18n-ph="recipe.placeholder"></textarea></div>
     <div id="importMsg" class="msgs"></div>
     <button type="button" class="textlink" id="aiLink" data-i18n="imp.aiLink"></button>
     <div class="cta-wrap">
       <button type="button" class="btn" id="readText" data-i18n="imp.read"></button>
-      <button type="button" class="btn txt" id="useSample" data-i18n="imp.example"></button>
     </div>
+  </main>
+
+  <main id="view-suggest" class="screen" hidden>
+    <h1 data-i18n="sug.title"></h1>
+    <p class="sub" data-i18n="sug.sub"></p>
+    <div class="card" id="suggestList"></div>
+  </main>
+
+  <main id="view-leaven" class="screen" hidden>
+    <h1 data-i18n="lv.title"></h1>
+    <p class="sub" data-i18n="lv.sub"></p>
+    <div class="opt" id="lvStarter" role="radio" tabindex="0"><div class="radio"></div><div><h3 data-i18n="card.starter"></h3><p data-i18n="lv.starterSub"></p><span class="tag" id="lvStarterTag" hidden data-i18n="lv.original"></span></div></div>
+    <div class="opt" id="lvYeast" role="radio" tabindex="0"><div class="radio"></div><div><h3 data-i18n="card.yeast"></h3><p data-i18n="lv.yeastSub"></p><span class="tag" id="lvYeastTag" hidden data-i18n="lv.original"></span></div></div>
+    <div class="cta-wrap"><button type="button" class="btn" id="lvGo" data-i18n="card.continue"></button></div>
   </main>
 
   <main id="view-ai" class="screen" hidden>
@@ -148,7 +175,8 @@
     <div class="mcard" id="nowEmpty" hidden><div class="name" id="nowEmptyText"></div></div>
     <div class="cta-wrap above-tabs">
       <button type="button" class="btn" id="nowDone" hidden></button>
-      <button type="button" class="btn sec" id="nowBack" hidden data-i18n="now.backToCurrent"></button>
+      <button type="button" class="btn" id="nowSet" hidden></button>
+      <button type="button" class="btn txt" id="nowBack" hidden data-i18n="now.backToCurrent"></button>
     </div>
   </main>
 
@@ -182,6 +210,7 @@
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="i18n.js"></script>
+  <script src="catalog.js"></script>
   <script src="calc.js"></script>
   <script src="recipeimport.js"></script>
   <script src="ics.js"></script>

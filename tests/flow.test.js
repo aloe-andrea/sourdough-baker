@@ -26,6 +26,11 @@ test('isNight: null quiet is never night, and a window that does not wrap works'
   assert.strictEqual(Flow.isNight(at(14, 0), day), true);
   assert.strictEqual(Flow.isNight(at(15, 0), day), false);
 });
+test('startView: the very first launch (nothing saved, never welcomed) opens welcome', () => {
+  assert.strictEqual(Flow.startView({ recipes: [], recipeId: null }, false), 'welcome');
+  assert.strictEqual(Flow.startView({ welcomed: true, recipes: [], recipeId: null }, false), 'import');
+  assert.strictEqual(Flow.startView({ welcomed: false, recipes, recipeId: 'r1' }, false), 'import');
+});
 test('startView: started and plan ok opens now', () => {
   assert.strictEqual(Flow.startView({ started: true, recipes, recipeId: 'r1' }, true), 'now');
 });
@@ -36,11 +41,11 @@ test('startView: not started with a saved recipe still opens import, where the l
   assert.strictEqual(Flow.startView({ started: false, recipes, recipeId: 'r1' }, true), 'import');
 });
 test('startView: no recipe, or recipeId pointing nowhere, opens import', () => {
-  assert.strictEqual(Flow.startView({ started: true, recipes: [], recipeId: null }, true), 'import');
-  assert.strictEqual(Flow.startView({ started: false, recipes, recipeId: 'zzz' }, true), 'import');
+  assert.strictEqual(Flow.startView({ welcomed: true, started: true, recipes: [], recipeId: null }, true), 'import');
+  assert.strictEqual(Flow.startView({ welcomed: true, started: false, recipes, recipeId: 'zzz' }, true), 'import');
 });
 test('migrateView: new view names pass through', () => {
-  ['import', 'card', 'review', 'recipes', 'home', 'advanced', 'confirm', 'ai'].forEach(v => assert.strictEqual(Flow.migrateView(v, { recipes, recipeId: 'r1' }, false), v));
+  ['import', 'card', 'review', 'recipes', 'home', 'advanced', 'confirm', 'ai', 'welcome', 'suggest', 'leaven'].forEach(v => assert.strictEqual(Flow.migrateView(v, { recipes, recipeId: 'r1' }, false), v));
 });
 test('migrateView: now, plan, ingredients need a started plan, otherwise home', () => {
   const on = { started: true, recipes, recipeId: 'r1' }, off = { started: false, recipes, recipeId: 'r1' };
