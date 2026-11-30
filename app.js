@@ -716,7 +716,7 @@
     var a = activeStep(), onActive = NOW.idx === NOW.active;
     $('#nowDone').hidden = !(a && onActive && Date.now() >= a.inizio);
     $('#nowSet').hidden = !a || onActive;
-    $('#nowSet').textContent = t(NOW.idx > NOW.active ? 'cur.set' : 'cur.restart');
+    $('#nowSet').textContent = t(NOW.idx > NOW.active ? 'cur.setShort' : 'cur.restartShort');
     $('#nowBack').hidden = !a || onActive;
   }
 

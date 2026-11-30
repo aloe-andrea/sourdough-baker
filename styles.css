@@ -183,3 +183,9 @@ body.t-bur .sheet .row.danger { color: #FFB08A; }
 
 .tag { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 999px; background: var(--segbg); font-size: 12px; font-weight: 600; }
 .row small { display: block; font-size: 12px; color: var(--soft); font-weight: 400; }
+
+/* Now: the action bar is a compact row, so it does not cover the step */
+.cta-wrap.above-tabs { flex-direction: row; align-items: stretch; gap: 8px; padding-top: 8px; padding-bottom: 10px; }
+.cta-wrap.above-tabs .btn { flex: 1; min-height: 44px; padding: 8px 10px; font-size: 14px; border-radius: 14px; line-height: 1.2; }
+.cta-wrap.above-tabs #nowSet { flex: 1.4; }
+.cta-wrap.above-tabs #nowBack { background: transparent; border: 1.5px solid var(--btnbg); color: var(--btnbg); font-weight: 600; }
