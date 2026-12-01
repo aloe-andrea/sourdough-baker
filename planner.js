@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Planner = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./blocks.js'));
+  else root.Planner = factory(root.Blocks);
+})(typeof self !== 'undefined' ? self : this, function (Blocks) {
   'use strict';
 
   var MIN = 60000;
@@ -164,6 +164,7 @@
   }
 
   function plan(opts) {
+    if (opts.blocks && opts.blocks.length > 1) return planBlocks(opts);
     var steps = opts.steps, n = steps.length;
     var tempC = opts.tempC == null ? 24 : opts.tempC;
     var quiet = opts.quiet || null;
@@ -241,6 +242,7 @@
   // outside the quiet window. If starting at `start` cannot work, it tries later start times and
   // reports the first that does (delayed = true).
   function earliest(opts) {
+    if (opts.blocks && opts.blocks.length > 1) return earliestBlocks(opts);
     var steps = opts.steps, n = steps.length, tempC = opts.tempC == null ? 24 : opts.tempC;
     var quiet = opts.quiet || null, now = opts.start;
     var rs = steps.map(function (st) { return range(st, tempC); });
@@ -296,6 +298,88 @@
       s = s === now ? Math.ceil((now + 1) / GRID) * GRID : s + GRID;
     }
     return { ok: false, steps: [], target: null, avvisi: [{ codice: 'nessun-orario', ore: opts.searchHours || 36 }] };
+  }
+
+  // ---------- blocks in parallel ----------
+  // Each block is planned with the linear planner, backwards from the start of the step that uses its
+  // result (the final block ends at the target). Consumers are planned before the blocks that feed them.
+  // If a block cannot fit, the whole target moves with the same search as plan().
+  function planBlocks(opts) {
+    var blocks = opts.blocks, tempC = opts.tempC == null ? 24 : opts.tempC;
+    var quiet = opts.quiet || null, now = opts.now == null ? null : opts.now;
+    var done = opts.done || {};
+    var req = Math.round(opts.target / GRID) * GRID;
+    var order = Blocks.order(blocks), fin = Blocks.finalId(blocks);
+    var byB = {};
+    blocks.forEach(function (b) { byB[b.id] = b; });
+
+    function tryAt(t) {
+      var at = {}, out = {};
+      for (var q = 0; q < order.length; q++) {
+        var b = byB[order[q]], target = t;
+        if (order[q] !== fin) {
+          target = null;
+          (b.needs || []).forEach(function (nd) {
+            if (at[nd.step] != null && (target == null || at[nd.step] < target)) target = at[nd.step];
+          });
+          if (target == null) return null;
+        }
+        var own = {};
+        b.steps.forEach(function (s) { if (done[s.id] != null) own[s.id] = done[s.id]; });
+        var r = plan({ steps: b.steps, target: target, tempC: tempC, quiet: quiet, now: now, done: own, exact: true });
+        if (!r.ok) return null;
+        r.steps.forEach(function (s) { at[s.id] = s.inizio; });
+        out[b.id] = r;
+      }
+      return out;
+    }
+
+    var maxJ = opts.exact ? 0 : 2 * Math.round(((opts.searchHours || 36) * 60 * MIN) / SHIFT_STEP);
+    for (var j = 0; j <= maxJ; j++) {
+      var off = j === 0 ? 0 : (j % 2 === 1 ? 1 : -1) * Math.ceil(j / 2) * SHIFT_STEP;
+      var t = req + off;
+      var out = tryAt(t);
+      if (out) return assemble(out, t, off);
+    }
+    return { ok: false, targetRichiesto: req, target: null, spostamentoMin: null, steps: [], blocks: [],
+             avvisi: [{ codice: 'nessun-orario', ore: opts.searchHours || 36 }] };
+
+    function assemble(out, t, off) {
+      var all = [], avvisi = [];
+      blocks.forEach(function (b, bi) {
+        out[b.id].steps.forEach(function (s, si) { all.push({ s: s, bi: bi, si: si, block: b.id }); });
+      });
+      all.sort(function (x, y) {
+        var ax = x.s.inizio == null ? -Infinity : x.s.inizio, ay = y.s.inizio == null ? -Infinity : y.s.inizio;
+        return ax !== ay ? ax - ay : (x.bi - y.bi) || (x.si - y.si);
+      });
+      var blockOut = blocks.map(function (b) {
+        var ss = out[b.id].steps, open = ss.filter(function (s) { return !s.fatto && s.inizio != null; });
+        var starts = open.map(function (s) { return s.inizio; });
+        var stato = !open.length ? 'done' : (now != null && open[0].inizio != null && now >= open[0].inizio ? 'doing' : 'todo');
+        return { id: b.id, inizio: starts.length ? Math.min.apply(null, starts) : null,
+                 fine: open.length ? Math.max.apply(null, open.map(function (s) { return s.fine; })) : null, stato: stato };
+      });
+      if (off !== 0) avvisi.push({ codice: 'target-spostato', spostamentoMin: off / MIN });
+      return { ok: true, targetRichiesto: req, target: t, spostamentoMin: off / MIN,
+               steps: all.map(function (x) { return Object.assign({}, x.s, { block: x.block }); }),
+               blocks: blockOut, avvisi: avvisi };
+    }
+  }
+
+  // Earliest ready time for blocks: the first target, from one grid step after start, for which the
+  // blocks plan exactly with nothing before start. The first step of the plan is the earliest start.
+  function earliestBlocks(opts) {
+    var start = opts.start, horizon = (opts.searchHours || 36) * 60 * MIN;
+    for (var T = Math.ceil((start + 1) / GRID) * GRID + GRID; T <= start + horizon; T += GRID) {
+      var r = planBlocks({ blocks: opts.blocks, target: T, tempC: opts.tempC, quiet: opts.quiet || null, now: start, exact: true });
+      if (r.ok) {
+        var first = Math.min.apply(null, r.steps.filter(function (s) { return s.inizio != null; }).map(function (s) { return s.inizio; }));
+        r.startAt = first; r.delayed = first > start;
+        return r;
+      }
+    }
+    return { ok: false, steps: [], blocks: [], target: null, avvisi: [{ codice: 'nessun-orario', ore: opts.searchHours || 36 }] };
   }
 
   return {

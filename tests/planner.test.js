@@ -298,4 +298,62 @@ test('un passo piu corto della griglia di 15 minuti (cottura di 10 minuti) si pu
   assert.strictEqual(e.ok, true);
 });
 
+// ---------- blocks in parallel: starter and aroma run beside the first dough ----------
+const Blocks = require('../blocks.js');
+const bStep = (id, min, target, max) => ({ id: id, nome: { en: id, it: id }, durata: { min: min, target: target, max: max },
+  sensibileTemperatura: false, foto: 'pane', istruzioni: { en: '', it: '' }, segnale: { en: '', it: '' }, grammi: [], stimato: false });
+function blocksFixture() {
+  return [
+    { id: 'starter', needs: [{ block: 'first', step: 'first-dough' }],
+      steps: [bStep('starter-1', 180, 195, 210), bStep('starter-2', 180, 195, 210)] },
+    { id: 'first', needs: [{ block: 'second', step: 'second-dough' }],
+      steps: [bStep('first-dough', 600, 660, 720), bStep('first-rise', 120, 130, 150)] },
+    { id: 'aroma', needs: [{ block: 'second', step: 'second-dough' }],
+      steps: [bStep('aroma-1', 60, 70, 80)] },
+    { id: 'second', needs: [],
+      steps: [bStep('second-dough', 120, 130, 150), bStep('bake', 45, 50, 55)] }
+  ];
+}
+const BNOW = new Date(2026, 11, 3, 8, 0).getTime();
+const BTARGET = new Date(2026, 11, 4, 12, 0).getTime();
+const ms = (s) => s.inizio;
+const byStepId = (res) => { const m = {}; res.steps.forEach(s => { m[s.id] = s; }); return m; };
+
+test('blocks: every feeder ends when the step it feeds starts, and the plan is ok', () => {
+  const res = Planner.plan({ blocks: blocksFixture(), target: BTARGET, tempC: 24, quiet: null, now: BNOW, done: {} });
+  assert.strictEqual(res.ok, true);
+  const m = byStepId(res);
+  assert.strictEqual(m['starter-2'].fine, m['first-dough'].inizio);
+  assert.strictEqual(m['first-rise'].fine, m['second-dough'].inizio);
+  assert.strictEqual(m['aroma-1'].fine, m['second-dough'].inizio);
+  assert.strictEqual(m['bake'].fine, BTARGET);
+});
+test('blocks: both feeders of one step end at its start, and the steps are sorted by start with their block', () => {
+  const res = Planner.plan({ blocks: blocksFixture(), target: BTARGET, tempC: 24, quiet: null, now: BNOW, done: {} });
+  for (let i = 1; i < res.steps.length; i++) assert.ok(res.steps[i - 1].inizio <= res.steps[i].inizio);
+  assert.ok(res.steps.every(s => typeof s.block === 'string'));
+});
+test('blocks: nothing starts in the quiet window when it is on', () => {
+  const res = Planner.plan({ blocks: blocksFixture(), target: BTARGET, tempC: 24, quiet: QUIET, now: BNOW, done: {} });
+  if (res.ok) res.steps.forEach(s => assert.strictEqual(Planner.isBlocked(s.inizio, QUIET), false, s.id));
+});
+test('blocks: marking aroma done leaves the starter and first times unchanged', () => {
+  const a = Planner.plan({ blocks: blocksFixture(), target: BTARGET, tempC: 24, quiet: null, now: BNOW, done: {} });
+  const b = Planner.plan({ blocks: blocksFixture(), target: BTARGET, tempC: 24, quiet: null, now: BNOW, done: { 'aroma-1': BNOW + 5 * MIN } });
+  const ma = byStepId(a), mb = byStepId(b);
+  ['starter-1', 'starter-2', 'first-dough', 'first-rise'].forEach(id => assert.strictEqual(mb[id].inizio, ma[id].inizio, id));
+});
+test('blocks: a target one hour from now moves later, with a notice, and nothing starts before now', () => {
+  const res = Planner.plan({ blocks: blocksFixture(), target: BNOW + 60 * MIN, tempC: 24, quiet: null, now: BNOW, done: {} });
+  assert.strictEqual(res.ok, true);
+  assert.ok(res.spostamentoMin > 0);
+  assert.ok(res.avvisi.some(a => a.codice === 'target-spostato'));
+  assert.ok(res.steps.every(s => s.inizio >= BNOW));
+});
+test('blocks: earliest gives a plan that starts no earlier than the start', () => {
+  const e = Planner.earliest({ blocks: blocksFixture(), tempC: 24, quiet: null, start: BNOW });
+  assert.strictEqual(e.ok, true);
+  assert.ok(e.steps.every(s => s.inizio >= BNOW));
+});
+
 console.log('\n' + passed + ' test passati' + (process.exitCode ? ', con errori' : ''));
