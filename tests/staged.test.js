@@ -41,11 +41,11 @@ test('validate: not an object, or no stages or steps, is a shape error', () => {
   assert.deepStrictEqual(codes(Staged.validate(null)), ['staged-shape']);
   assert.deepStrictEqual(codes(Staged.validate({ stages: [], steps: [] })), ['staged-shape']);
 });
-test('validate: duplicate or missing stage ids', () => {
+test('validate: duplicate or missing block ids', () => {
   const a = fixture(); a.stages[1].id = 'refresh';
-  assert.ok(codes(Staged.validate(a)).includes('stage-id'));
+  assert.ok(codes(Staged.validate(a)).includes('block-id'));
   const b = fixture(); delete b.stages[0].id;
-  assert.ok(codes(Staged.validate(b)).includes('stage-id'));
+  assert.ok(codes(Staged.validate(b)).includes('block-id'));
 });
 test('validate: step ids must be unique, simple, and not start with rinfresco', () => {
   const a = fixture(); a.steps[1].id = 'refresh';
@@ -59,14 +59,14 @@ test('validate: step ids must be unique, simple, and not start with rinfresco', 
 });
 test('validate: a step in an unknown stage, or using an unknown stage', () => {
   const a = fixture(); a.steps[0].stage = 'nope';
-  assert.ok(codes(Staged.validate(a)).includes('step-stage'));
+  assert.ok(codes(Staged.validate(a)).includes('step-ref'));
   const b = fixture(); b.steps[0].uses = ['nope'];
   const r = Staged.validate(b);
   assert.ok(codes(r).includes('step-ref')); assert.ok(r.errors.some(e => String(e.detail).indexOf('refresh') >= 0));
 });
-test('validate: a stage may only include earlier stages', () => {
+test('validate: stages that include each other form a loop', () => {
   const a = fixture(); a.stages[1].includes = ['second'];
-  assert.ok(codes(Staged.validate(a)).includes('include-order'));
+  assert.ok(codes(Staged.validate(a)).includes('needs-cycle'));
   const b = fixture(); b.stages[2].includes = ['ghost'];
   assert.ok(codes(Staged.validate(b)).includes('step-ref'));
 });
@@ -167,6 +167,41 @@ test('fromStaged: the planner can plan the chain and passes the stage through', 
   const withDone = Planner.plan({ steps: b.steps, target: res.target, tempC: 22, quiet: null, now: new Date(2026, 10, 30, 9, 0).getTime(), done: { refresh: res.startAt } });
   assert.strictEqual(withDone.ok, true);
   assert.strictEqual(withDone.steps[0].stage, 'refresh');
+});
+
+test('normalize: the stages shape becomes blocks, with needs from includes and the consumed block needed by the next one', () => {
+  const n = Staged.normalize(fixture()).recipe;
+  const byId = {};
+  n.blocks.forEach(b => { byId[b.id] = b; });
+  assert.deepStrictEqual(byId.refresh.needs, [{ block: 'first', step: 'first-dough' }]);
+  assert.deepStrictEqual(byId.first.needs, [{ block: 'second', step: 'second-dough' }]);
+  assert.deepStrictEqual(byId.second.needs, []);
+  assert.strictEqual(n.finalBlock, 'second');
+  assert.deepStrictEqual(n.blocks.map(b => b.steps.map(s => s.id)), [['refresh'], ['first-dough'], ['second-dough', 'bake']]);
+});
+test('normalize: the blocks shape is kept, and normalizing it again changes nothing', () => {
+  const once = Staged.normalize(fixture()).recipe;
+  const twice = Staged.normalize(once).recipe;
+  assert.deepStrictEqual(twice.blocks, once.blocks);
+});
+test('validate: the blocks shape passes, and a need that names a missing step is an error', () => {
+  const b = Staged.normalize(fixture()).recipe;
+  assert.deepStrictEqual(codes(Staged.validate(b)), []);
+  b.blocks[0].needs[0].step = 'nope';
+  assert.ok(codes(Staged.validate(b)).includes('needs-ref'));
+});
+test('validate: two final blocks, and a loop of needs, are errors', () => {
+  const a = Staged.normalize(fixture()).recipe;
+  a.blocks[1].needs = [];
+  assert.ok(codes(Staged.validate(a)).includes('final-block'));
+  const c = Staged.normalize(fixture()).recipe;
+  c.blocks[2].needs = [{ block: 'first', step: 'first-dough' }];
+  assert.ok(codes(Staged.validate(c)).includes('needs-cycle'));
+});
+test('toRecipe: a flat steps list in block order, and the stages view that fromStaged still reads', () => {
+  const r = Staged.toRecipe(fixture()).recipe;
+  assert.deepStrictEqual(r.steps.map(s => s.id), ['refresh', 'first-dough', 'second-dough', 'bake']);
+  assert.deepStrictEqual(r.stages.find(s => s.id === 'second').includes, ['first']);
 });
 
 console.log(passed + ' test passati');
