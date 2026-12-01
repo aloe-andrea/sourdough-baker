@@ -64,7 +64,7 @@
     var isDone = function (id) { return done[id] != null; };
     function lastDone(blockId) {
       var st = byId[blockId].steps;
-      return isDone(st[st.length - 1].id);
+      return !st.length || isDone(st[st.length - 1].id);   // a block with only ingredients has nothing to do
     }
     return steps.filter(function (s) {
       var b = byId[s.block], i = b.steps.map(function (x) { return x.id; }).indexOf(s.id);

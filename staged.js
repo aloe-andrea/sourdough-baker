@@ -70,9 +70,13 @@
         if (!covered && from !== b && b.steps.length) addNeed(from, { block: b.id, step: b.steps[0].id });
       });
     });
+    // The old flat steps ran one after the other in stage order, so every block that nobody includes is
+    // needed by the first step of the next block that has steps; only the last block stays final.
     blocks.forEach(function (b, k) {
-      var next = blocks[k + 1];
-      if (b.consumed && !b.needs.length && next && next.steps.length) addNeed(b, { block: next.id, step: next.steps[0].id });
+      if (b.needs.length) return;
+      for (var j = k + 1; j < blocks.length; j++) {
+        if (blocks[j].steps.length) { addNeed(b, { block: blocks[j].id, step: blocks[j].steps[0].id }); break; }
+      }
     });
 
     rec.blocks = blocks;
@@ -96,7 +100,7 @@
     var seen = {};
     blocks.forEach(function (b) {
       if (!isObj(b)) return;
-      if (!arr(b.steps).length) err(errors, 'staged-shape', 'block ' + b.id);
+      if (!arr(b.steps).length && !arr(b.ingredients).length) err(errors, 'staged-shape', 'block ' + b.id);
       arr(b.ingredients).forEach(function (ing, k) {
         var ok = isObj(ing) && ((ing.g != null && typeof ing.g === 'number' && ing.g >= 0) || (ing.g == null && ing.qty != null));
         if (!ok) err(errors, 'ingredient', b.id + ' #' + (k + 1));

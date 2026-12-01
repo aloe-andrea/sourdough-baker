@@ -199,6 +199,10 @@
         avvisi.push({ codice: 'passo-oltre-massimo', id: steps[k].id });
       }
     }
+    if (opts.startWin) {   // a done block that feeds the first open step limits when it can start
+      if (opts.startWin.min != null) win.min = Math.max(win.min == null ? -Infinity : win.min, opts.startWin.min);
+      if (opts.startWin.max != null) win.max = win.max == null ? opts.startWin.max : Math.min(win.max, opts.startWin.max);
+    }
     var ctx = { tempC: tempC, quiet: quiet, win: win };
 
     var maxJ = opts.exact ? 0 : 2 * Math.round(((opts.searchHours || 36) * 60 * MIN) / SHIFT_STEP);
@@ -309,9 +313,33 @@
     var quiet = opts.quiet || null, now = opts.now == null ? null : opts.now;
     var done = opts.done || {};
     var req = Math.round(opts.target / GRID) * GRID;
-    var order = Blocks.order(blocks), fin = Blocks.finalId(blocks);
+    var order = Blocks.order(blocks), fin = Blocks.finalId(blocks) || blocks[blocks.length - 1].id;
     var byB = {};
     blocks.forEach(function (b) { byB[b.id] = b; });
+
+    // A feeder block whose last step is already done fixes when the step it feeds may start:
+    // after that step's minimum wait and before its maximum. Returns [{ id, min, max }] for this block's steps.
+    function feederLimits(b) {
+      var lim = [];
+      b.steps.forEach(function (s) {
+        Blocks.feeders(blocks, s.id).forEach(function (fid) {
+          var f = byB[fid], last = f.steps[f.steps.length - 1];
+          if (!last || done[last.id] == null) return;
+          var r = range(last, tempC);
+          lim.push({ id: s.id, min: done[last.id] + r.lo * MIN - TOL, max: done[last.id] + r.hi * MIN });
+        });
+      });
+      return lim;
+    }
+
+    // a starter that must not wait more than readyWindow.maxHours after its last step
+    function clampLast(b) {
+      var h = b.readyWindow && b.readyWindow.maxHours;
+      if (!(h > 0) || !b.steps.length) return b.steps;
+      var cap = h * 60, st = b.steps.slice(), i = st.length - 1, d = st[i].durata;
+      st[i] = Object.assign({}, st[i], { durata: { min: Math.min(d.min, cap), target: Math.min(d.target, cap), max: Math.min(d.max, cap) } });
+      return st;
+    }
 
     function tryAt(t) {
       var at = {}, out = {};
@@ -326,9 +354,21 @@
         }
         var own = {};
         b.steps.forEach(function (s) { if (done[s.id] != null) own[s.id] = done[s.id]; });
-        var r = plan({ steps: b.steps, target: target, tempC: tempC, quiet: quiet, now: now, done: own, exact: true });
+        var lo = -1;
+        b.steps.forEach(function (s, i) { if (own[s.id] != null) lo = i; });
+        lo += 1;
+        var lim = feederLimits(b), startWin = null;
+        lim.forEach(function (l) {
+          if (b.steps[lo] && b.steps[lo].id === l.id) startWin = { min: l.min, max: l.max };
+        });
+        var r = plan({ steps: clampLast(b), target: target, tempC: tempC, quiet: quiet, now: now, done: own, exact: true, startWin: startWin });
         if (!r.ok) return null;
         r.steps.forEach(function (s) { at[s.id] = s.inizio; });
+        // a limit on a step further on cannot be handed to plan(): if it is missed, try another target
+        for (var m = 0; m < lim.length; m++) {
+          var st = r.steps.filter(function (x) { return x.id === lim[m].id; })[0];
+          if (st && !st.fatto && st.inizio != null && (st.inizio < lim[m].min || st.inizio > lim[m].max)) return null;
+        }
         out[b.id] = r;
       }
       return out;
@@ -356,11 +396,18 @@
       var blockOut = blocks.map(function (b) {
         var ss = out[b.id].steps, open = ss.filter(function (s) { return !s.fatto && s.inizio != null; });
         var starts = open.map(function (s) { return s.inizio; });
-        var stato = !open.length ? 'done' : (now != null && open[0].inizio != null && now >= open[0].inizio ? 'doing' : 'todo');
+        var started = ss.some(function (s) { return s.fatto; }) || (now != null && open.length && open[0].inizio != null && now >= open[0].inizio);
+        var stato = !open.length ? 'done' : (started ? 'doing' : 'todo');
         return { id: b.id, inizio: starts.length ? Math.min.apply(null, starts) : null,
                  fine: open.length ? Math.max.apply(null, open.map(function (s) { return s.fine; })) : null, stato: stato };
       });
       if (off !== 0) avvisi.push({ codice: 'target-spostato', spostamentoMin: off / MIN });
+      blocks.forEach(function (b) {   // warnings of the single blocks, such as a step past its maximum
+        (out[b.id].avvisi || []).forEach(function (a) {
+          if (a.codice === 'target-spostato') return;
+          if (!avvisi.some(function (x) { return x.codice === a.codice && x.id === a.id; })) avvisi.push(a);
+        });
+      });
       return { ok: true, targetRichiesto: req, target: t, spostamentoMin: off / MIN,
                steps: all.map(function (x) { return Object.assign({}, x.s, { block: x.block }); }),
                blocks: blockOut, avvisi: avvisi };
@@ -370,12 +417,27 @@
   // Earliest ready time for blocks: the first target, from one grid step after start, for which the
   // blocks plan exactly with nothing before start. The first step of the plan is the earliest start.
   function earliestBlocks(opts) {
-    var start = opts.start, horizon = (opts.searchHours || 36) * 60 * MIN;
-    for (var T = Math.ceil((start + 1) / GRID) * GRID + GRID; T <= start + horizon; T += GRID) {
+    var start = opts.start, horizon = (opts.searchHours || 36) * 60 * MIN, tempC = opts.tempC == null ? 24 : opts.tempC;
+    // the shortest possible time: every step at its minimum, each step after its block's earlier steps
+    // and after the feeders of that step
+    var finish = {}, order = (Blocks.order(opts.blocks) || []).slice().reverse(), byB = {};
+    opts.blocks.forEach(function (b) { byB[b.id] = b; });
+    var fin = Blocks.finalId(opts.blocks) || opts.blocks[opts.blocks.length - 1].id;
+    order.forEach(function (id) {
+      var b = byB[id], prev = 0;
+      b.steps.forEach(function (s) {
+        var begin = prev;
+        Blocks.feeders(opts.blocks, s.id).forEach(function (fid) { begin = Math.max(begin, finish[fid] || 0); });
+        prev = begin + range(s, tempC).lo * MIN;
+      });
+      finish[id] = prev;
+    });
+    var first = Math.ceil((start + (finish[fin] || 0)) / GRID) * GRID;
+    for (var T = Math.max(first, Math.ceil((start + 1) / GRID) * GRID); T <= first + horizon; T += GRID) {
       var r = planBlocks({ blocks: opts.blocks, target: T, tempC: opts.tempC, quiet: opts.quiet || null, now: start, exact: true });
       if (r.ok) {
-        var first = Math.min.apply(null, r.steps.filter(function (s) { return s.inizio != null; }).map(function (s) { return s.inizio; }));
-        r.startAt = first; r.delayed = first > start;
+        var st = Math.min.apply(null, r.steps.filter(function (s) { return s.inizio != null; }).map(function (s) { return s.inizio; }));
+        r.startAt = st; r.delayed = st > start;
         return r;
       }
     }

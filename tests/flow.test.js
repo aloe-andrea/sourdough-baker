@@ -130,4 +130,13 @@ test('restart: going back to the second starter feed clears everything fed from 
   assert.deepStrictEqual(Object.keys(Flow.restart(BLK, all, 'starter-2')).sort(), ['aroma-1', 'starter-1']);
 });
 
+test('activeSteps: a block that has only ingredients and no steps does not stop the dough from being active', () => {
+  const blk = [
+    { id: 'filling', needs: [{ block: 'dough', step: 'mix' }], steps: [] },
+    { id: 'dough', needs: [], steps: [{ id: 'mix' }, { id: 'bake' }] }
+  ];
+  const plan = { steps: [mkStep('mix', 'dough', 8), mkStep('bake', 'dough', 12)] };
+  assert.deepStrictEqual(ids(Flow.activeSteps(plan, blk, {})), ['mix']);
+});
+
 console.log(passed + ' test passati');

@@ -226,4 +226,37 @@ test('AI prompt: asks for blocks with needs and finalBlock, in both languages', 
   for (const lang of ['en', 'it']) { const p = Staged.promptFor(lang); assert.ok(p.includes('finalBlock') && p.includes('needs') && p.includes('blocks')); }
 });
 
+// ---------- old saved recipes with unusual stages still plan ----------
+function oldShape(stages, steps) {
+  return { id: 'old', name: tx('Old'), kind: 'staged', stages: stages, steps: steps };
+}
+const oStep = (id, stage, min, extra) => Object.assign({ id: id, stage: stage, name: tx(id), instructions: tx('x'), signal: tx('y'),
+  minutes: { min: min, target: min + 10, max: min + 20 }, temperatureFixed: true, photo: 'impasto' }, extra || {});
+const oStage = (id, extra) => Object.assign({ id: id, name: tx(id), ingredients: [{ name: tx('Flour'), g: 100, type: 'flour' }] }, extra || {});
+const NOWT = new Date(2026, 11, 1, 9, 0).getTime();
+function planOld(rec) {
+  const built = Recipe.fromStaged(rec, 'x', {});
+  return Planner.plan({ steps: built.steps, blocks: built.blocks, target: NOWT + 5 * 24 * 3600000, tempC: 24, quiet: null, now: NOWT, done: {} });
+}
+test('old recipe: two plain doughs after a consumed starter, nothing includes anything, still plans', () => {
+  const r = oldShape([oStage('starter', { consumed: true }), oStage('d1'), oStage('d2')],
+    [oStep('s', 'starter', 120), oStep('a', 'd1', 120), oStep('b', 'd2', 120)]);
+  assert.strictEqual(Staged.normalize(r).recipe.finalBlock, 'd2');
+  const p = planOld(r); assert.strictEqual(p.ok, true);
+  assert.deepStrictEqual(p.steps.map(s => s.id), ['s', 'a', 'b']);
+});
+test('old recipe: a consumed stage in the last position still plans', () => {
+  const r = oldShape([oStage('dough'), oStage('starter', { consumed: true })], [oStep('a', 'dough', 120), oStep('s', 'starter', 120)]);
+  assert.strictEqual(planOld(r).ok, true);
+});
+test('old recipe: an ingredient-only stage used by a step, and one included by a dough, still plan and have no steps', () => {
+  const r = oldShape([oStage('starter', { consumed: true }), oStage('filling'), oStage('dough')],
+    [oStep('s', 'starter', 120), oStep('a', 'dough', 120, { uses: ['filling'] })]);
+  assert.strictEqual(Staged.validate(r).ok, true);
+  assert.strictEqual(planOld(r).ok, true);
+  const r2 = oldShape([oStage('filling'), oStage('dough', { includes: ['filling'] })], [oStep('a', 'dough', 120)]);
+  assert.strictEqual(Staged.validate(r2).ok, true);
+  assert.strictEqual(planOld(r2).ok, true);
+});
+
 console.log(passed + ' test passati');
