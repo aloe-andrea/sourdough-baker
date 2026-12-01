@@ -1017,7 +1017,7 @@
     $('#readJson').addEventListener('click', function () {
       var raw = $('#recipeJson').value, obj = null;
       try { obj = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch (e) { obj = null; }
-      if (obj && Array.isArray(obj.stages)) {
+      if (obj && (Array.isArray(obj.blocks) || Array.isArray(obj.stages))) {
         var sr = Staged.toRecipe(obj);
         if (!sr.recipe) { showMsgs($('#aiMsg'), sr.errors.map(function (e) { return { code: e.code, detail: e.detail }; }), []); return; }
         var rec = sr.recipe; rec.id = 'ai' + Date.now().toString(36); rec.savedAt = Date.now();

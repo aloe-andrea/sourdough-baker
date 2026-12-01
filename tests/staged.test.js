@@ -222,4 +222,8 @@ test('fromStaged: a recipe saved with only stages (no blocks) is read too', () =
   assert.strictEqual(b.loafG, 500 + 250 + 150 + 120 + 8);
 });
 
+test('AI prompt: asks for blocks with needs and finalBlock, in both languages', () => {
+  for (const lang of ['en', 'it']) { const p = Staged.promptFor(lang); assert.ok(p.includes('finalBlock') && p.includes('needs') && p.includes('blocks')); }
+});
+
 console.log(passed + ' test passati');
