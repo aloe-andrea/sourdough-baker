@@ -208,3 +208,10 @@ body.t-bur .sheet .row.danger { color: #FFB08A; }
 .lanes .key { font-size: 12px; color: var(--soft); margin: 8px 0 0; }
 body.t-bur .lane .bar { background: #FF9A3C; }
 .timeline .blk { font-size: 11px; color: var(--soft); margin-right: 6px; text-transform: uppercase; letter-spacing: .05em; }
+
+/* long ingredient names wrap, values and percentages stay on one line; the date box fits its card */
+.row > span:first-child { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+.row .v.nw { flex: none; white-space: nowrap; }
+#target { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.notice .btn { margin-top: 10px; width: 100%; }
+.notice p { margin: 6px 0 0; }

@@ -193,4 +193,11 @@ test('fromPage: solo testo, errori', () => {
   assert.strictEqual(RI.fromPage(null).errors[0].code, 'link-failed');
 });
 
+test('looksMultiPart: a panettone, or text with two doughs, is a recipe in several parts; a plain loaf is not', () => {
+  assert.strictEqual(RI.looksMultiPart('Panettone classico', ''), true);
+  assert.strictEqual(RI.looksMultiPart('Dolce', 'Primo impasto: 150 g lievito madre\nSecondo impasto: 120 g farina'), true);
+  assert.strictEqual(RI.looksMultiPart('Country loaf', '450 g flour, 375 g water, 100 g starter, 10 g salt. Autolyse, fold, bake.'), false);
+  assert.strictEqual(RI.looksMultiPart('Pane con biga', '300 g farina, biga la sera prima'), false);
+});
+
 console.log('\n' + passed + ' test passati' + (process.exitCode ? ', con errori' : ''));

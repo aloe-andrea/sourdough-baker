@@ -76,6 +76,7 @@
       <div class="how"><div class="num">3</div><div><b data-i18n="ai.s3"></b><br><span class="soft" data-i18n="ai.s3b"></span></div></div>
     </div>
     <div class="card pad"><textarea id="recipeJson" rows="4" data-i18n-ph="recipe.answerPlaceholder"></textarea></div>
+    <p class="hint" id="aiIncluded" hidden data-i18n="ai.included"></p>
     <div id="aiMsg" class="msgs"></div>
     <div class="cta-wrap">
       <button type="button" class="btn sec" id="copyPrompt" data-i18n="recipe.copy"></button>
@@ -85,7 +86,7 @@
 
   <!-- 1. RECIPE: card -->
   <main id="view-card" class="screen" hidden>
-    <div class="photo" data-img="mood_00"></div>
+    <div class="photo" data-img="mood_00" data-recipe="1"></div>
     <h1 id="cardTitle"></h1>
     <p class="sub" id="cardSub"></p>
     <div id="cardLeaven"></div>
@@ -120,7 +121,7 @@
 
   <!-- 2. WHEN -->
   <main id="view-home" class="screen" hidden>
-    <div class="photo" data-img="loaf_00"></div>
+    <div class="photo" data-img="loaf_00" data-recipe="1"></div>
     <h1 data-i18n="when.title"></h1>
     <div class="opt" id="optNow" role="radio" tabindex="0"><div class="radio"></div><div><h3 data-i18n="when.nowTitle"></h3><p id="nowText"></p></div></div>
     <div class="opt" id="optPick" role="radio" tabindex="0">
@@ -159,8 +160,8 @@
   <!-- 3. CONFIRM -->
   <main id="view-confirm" class="screen" hidden>
     <div class="mcard">
-      <div class="photo in" data-img="dough_01"></div>
-      <div class="k" data-i18n="cf.ready"></div>
+      <div class="photo in" data-img="dough_01" data-recipe="1"></div>
+      <div class="k" id="cfKicker"></div>
       <div class="big" id="cfReady"></div>
       <p class="line" id="cfStarts"></p>
     </div>

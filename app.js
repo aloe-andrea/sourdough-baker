@@ -114,9 +114,18 @@
   // ---------- photos ----------
   var STEP_IMG = { starter: 'mood_01', impasto: 'dough_00', pieghe: 'dough_01', bulk: 'dough_00', forma: 'dough_01',
                    frigo: 'loaf_00', forno: 'loaf_00', cottura: 'mood_00', pane: 'mood_00' };
-  function photoUrl(name) { return 'url("assets/img/' + name + '-p.webp")'; }
+  function photoUrl(name, over) { return (over ? 'url("assets/img/' + over + '-p.webp"), ' : '') + 'url("assets/img/' + name + '-p.webp")'; }
+  // Recipes that have a photo of their own (assets/img/<key>-p.webp): add the key here when the file is there.
+  var RECIPE_PHOTOS = [];
+  function recipePhotoKey(r) {
+    if (!r) return null;
+    var n = r.name && typeof r.name === 'object' ? (r.name.en || '') + ' ' + (r.name.it || '') : String(r.name || '');
+    var key = r.photo || (/panettone/i.test(n) ? 'panettone' : null);
+    return key && RECIPE_PHOTOS.indexOf(key) >= 0 ? key : null;
+  }
   function paintPhotos() {
-    document.querySelectorAll('.photo[data-img]').forEach(function (p) { p.style.backgroundImage = photoUrl(p.dataset.img); });
+    var key = recipePhotoKey(currentRecipe());
+    document.querySelectorAll('.photo[data-img]').forEach(function (p) { p.style.backgroundImage = photoUrl(p.dataset.img, p.dataset.recipe ? key : null); });
   }
 
   // ---------- language ----------
@@ -167,7 +176,27 @@
   }
   function goBack() { var v = HIST.pop(); if (v) show(v, { back: true }); }
 
+  // The bottom space of a screen follows the buttons and tabs that are visible, so there is no empty scrolling.
+  function fitScreen() {
+    var scr = document.querySelector('main.screen:not([hidden])');
+    if (!scr) return;
+    var top = window.innerHeight;
+    [scr.querySelector('.cta-wrap'), $('#tabs')].forEach(function (e) {
+      if (!e || e.hidden || getComputedStyle(e).display === 'none') return;
+      var isCta = e.classList.contains('cta-wrap');
+      var kids = [].filter.call(e.children, function (c) { return !c.hidden; });
+      if (isCta && !kids.length) return;
+      top = Math.min(top, (isCta ? kids[0] : e).getBoundingClientRect().top);
+    });
+    scr.style.paddingBottom = Math.max(24, window.innerHeight - top + 16) + 'px';
+  }
+  window.addEventListener('resize', fitScreen);
+
   function renderView(v) {
+    renderViewInner(v);
+    fitScreen();
+  }
+  function renderViewInner(v) {
     if (v === 'import') openImport();
     else if (v === 'welcome') paintPhotos();
     else if (v === 'suggest') renderSuggest();
@@ -276,6 +305,34 @@
     if ((errors || []).length && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
 
+  // the main button reads what is pasted, or goes on with the selected recipe when nothing is pasted
+  function paintReadButton() {
+    $('#readText').textContent = t(currentRecipe() && !$('#recipeText').value.trim() ? 'card.continue' : 'imp.read');
+  }
+
+  // A recipe made of several parts (panettone and the like) would become the plain bread plan: offer the AI helper.
+  var AI_CTX = null;
+  function offerParts(recipe, text, warnings) {
+    var name = recipe && recipe.name && typeof recipe.name === 'object' ? (recipe.name.en || recipe.name.it || '') : String((recipe && recipe.name) || '');
+    if (!RecipeImport.looksMultiPart(name, text)) return false;
+    var box = $('#importMsg'); box.innerHTML = '';
+    var card = el('div', 'notice');
+    card.appendChild(txt('b', '', t('mp.title')));
+    card.appendChild(txt('p', '', t('mp.text')));
+    var go = txt('button', 'btn', t('mp.ai')); go.type = 'button';
+    go.addEventListener('click', function () { AI_CTX = { text: text }; openAi(); });
+    var asis = txt('button', 'btn txt', t('mp.asis')); asis.type = 'button';
+    asis.addEventListener('click', function () { box.innerHTML = ''; openReview(recipe, warnings); });
+    card.appendChild(go); card.appendChild(asis); box.appendChild(card);
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'center' });
+    return true;
+  }
+  function openAi() {
+    $('#aiMsg').innerHTML = '';
+    $('#aiIncluded').hidden = !AI_CTX;
+    show('ai');
+  }
+
   function openImport() {
     $('#importMsg').innerHTML = '';
     var r = currentRecipe();
@@ -288,6 +345,7 @@
       $('#lastSub').textContent = t('card.grams', { g: Calc.formatG(Calc.totalWeight(r.ingredients)) });
       $('#lastOthers').hidden = S.recipes.length < 2;
     }
+    paintReadButton();
     paintPhotos();
   }
 
@@ -303,7 +361,11 @@
         var res = RecipeImport.fromPage(data);
         if (res.errors && res.errors.length) { showMsgs(box, res.errors, []); return; }
         if (view !== 'import') return;   // the user already left this screen
-        box.innerHTML = ''; openReview(res.recipe, res.warnings);
+        box.innerHTML = '';
+        var pageText = data.source === 'jsonld' ? [data.name || '', (data.ingredients || []).join('\n'), (data.instructions || []).join('\n')].join('\n') : (data.text || '');
+        AI_CTX = null;
+        if (offerParts(res.recipe, pageText, res.warnings)) return;
+        openReview(res.recipe, res.warnings);
       })
       .catch(function () { showMsgs(box, [{ code: 'link-failed' }], []); })
       .then(function () { clearTimeout(timer); $('#readText').disabled = false; });
@@ -502,7 +564,7 @@
     b.ingredients.forEach(function (i, k) {
       var row = el('div', 'row');
       row.appendChild(txt('span', '', i.name));
-      var v = el('span', 'v'); v.appendChild(txt('b', '', Calc.formatG(i.g))); v.appendChild(document.createTextNode('  ' + Math.round(pc.byIndex[k]) + ' %'));
+      var v = el('span', 'v nw'); v.appendChild(txt('b', '', Calc.formatG(i.g))); v.appendChild(document.createTextNode('  ' + Math.round(pc.byIndex[k]) + ' %'));
       row.appendChild(v); frag.appendChild(row);
     });
     return frag;
@@ -666,6 +728,7 @@
       button('', t('review.back'), goBack);
       return;
     }
+    $('#cfKicker').textContent = t('cf.readyName', { name: rname(currentRecipe()) });
     var sm = Flow.summary(plan, { quiet: S.quiet });
     var todo = plan.steps.filter(function (s) { return !s.fatto; }).length;
     $('#cfReady').textContent = dayBrief(plan.target) + ', ' + hhmm(plan.target);
@@ -752,7 +815,7 @@
 
   function resetPlan() {
     S.done = {}; S.started = false; S.avoidNight = false; S.nowMode = false; dayIdx = null; pending.target = null;
-    save(); recompute(); closeSheet(); show('home', { reset: true });
+    save(); recompute(); closeSheet(); show('import', { reset: true });
   }
 
   // ---------- "now" screen: the current step, with the other steps a swipe away ----------
@@ -778,7 +841,7 @@
     el.innerHTML = '';
     var tm = stepTimes(s, active);
     var card = el.appendChild(el_('div', 'mcard'));
-    var ph = card.appendChild(el_('div', 'photo in')); ph.style.backgroundImage = photoUrl(STEP_IMG[s.foto] || 'mood_00');
+    var ph = card.appendChild(el_('div', 'photo in')); ph.style.backgroundImage = photoUrl(STEP_IMG[s.foto] || 'mood_00', s.foto === 'pane' || s.foto === 'cottura' ? recipePhotoKey(currentRecipe()) : null);
     var bl = blockLabel(s);
     card.appendChild(txt('div', 'k', tm.eyebrow + ' · ' + (bl ? bl : t('now.stepOf', { i: i + 1, n: n }))));
     card.appendChild(txt('div', 'name', L(s.nome)));
@@ -834,6 +897,7 @@
   }
 
   function nowButtons() {
+    setTimeout(fitScreen, 0);
     var a = activeStep(), onActive = NOW.idx === NOW.active;
     $('#nowDone').hidden = !(a && onActive && Date.now() >= a.inizio);
     $('#nowSet').hidden = !a || onActive;
@@ -841,7 +905,8 @@
     $('#nowBack').hidden = !a || onActive;
   }
 
-  function renderNow() {
+  function renderNow() { renderNowInner(); fitScreen(); }
+  function renderNowInner() {
     clearInterval(tickTimer);
     var car = $('#nowCarousel'), empty = $('#nowEmpty'), done = $('#nowDone');
     car.innerHTML = '';
@@ -1087,12 +1152,16 @@
 
     $('#readText').addEventListener('click', function () {
       var text = $('#recipeText').value.trim();
+      AI_CTX = null;
+      if (!text && currentRecipe()) { afterPick(); return; }   // nothing pasted: go on with the selected recipe
       if (!text) { showMsgs($('#importMsg'), [{ code: 'no-text' }], []); return; }
       if (/^https?:\/\/\S+$/i.test(text)) { readLink(text); return; }
       var r = RecipeImport.parseText(text);
       if (!r.recipe.ingredients.length) { showMsgs($('#importMsg'), [{ code: 'no-ingredients' }], []); return; }
+      if (offerParts(r.recipe, text, r.warnings)) return;
       openReview(r.recipe, r.warnings);
     });
+    $('#recipeText').addEventListener('input', paintReadButton);
     $('#lastBtn').addEventListener('click', function () { afterPick(); });
     $('#welGo').addEventListener('click', function () { S.welcomed = true; save(); show('import', { reset: true }); });
     $('#suggestBtn').addEventListener('click', function () { show('suggest'); });
@@ -1104,9 +1173,9 @@
       S.leaven = LV.choice; S.leavenPref = LV.choice; save(); build(); recompute(); show('card');
     });
     $('#lastOthers').addEventListener('click', function () { show('recipes'); });
-    $('#aiLink').addEventListener('click', function () { $('#aiMsg').innerHTML = ''; show('ai'); });
+    $('#aiLink').addEventListener('click', function () { AI_CTX = null; openAi(); });
     $('#copyPrompt').addEventListener('click', function () {
-      var full = RecipeImport.promptFor(I18n.get()) + '\n\n' + Staged.promptFor(I18n.get());
+      var full = RecipeImport.promptFor(I18n.get()) + '\n\n' + Staged.promptFor(I18n.get()) + (AI_CTX ? '\n\n' + t('mp.recipeHead') + '\n' + AI_CTX.text : '');
       copyText(full).then(function () { toast(t('recipe.copied')); }, function () { $('#recipeJson').value = full; });
     });
     $('#readJson').addEventListener('click', function () {

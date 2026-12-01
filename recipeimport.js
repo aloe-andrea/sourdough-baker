@@ -255,6 +255,17 @@
     return r;
   }
 
+  // A recipe made of several parts (panettone, colomba, pandoro, or two doughs and a starter built up first)
+  // cannot be planned as one bread: the reader would give it the plain bread steps.
+  var PARTS = [/primo impasto|first dough/i, /secondo impasto|second dough/i, /\bbiga\b|poolish|lievitino|pre-?fermento|pre-?impasto|prefermento/i,
+               /primo rinfresco|secondo rinfresco|terzo rinfresco|rinfreschi/i, /\baromi\b|\bscorze\b|canditi/i];
+  function looksMultiPart(name, text) {
+    if (/panettone|pandoro|colomba|stollen|veneziana|babà|baba\b/i.test(String(name || ''))) return true;
+    var t = String(text || ''), n = 0;
+    PARTS.forEach(function (re) { if (re.test(t)) n++; });
+    return n >= 2 || (/panettone|pandoro|colomba/i.test(t) && n >= 1);
+  }
+
   // ---------- shared checks ----------
   function finish(recipe, warnings) {
     var has = function (t) { return recipe.ingredients.some(function (i) { return i.type === t && i.g > 0; }); };
@@ -333,5 +344,5 @@
     it: 'Ricetta: Pane di campagna\n\nIngredienti\n450 g di farina forte\n50 g di farina integrale\n375 g di acqua\n100 g di lievito madre attivo\n10 g di sale\n\nProcedimento\n1. Autolisi di farina e acqua per 45 minuti.\n2. Incorpora il lievito e il sale.\n3. Fermentazione di massa per 4-6 ore con 3 pieghe ogni 30 minuti.\n4. Preforma e riposo di 20 minuti, poi formatura.\n5. Lievitazione in frigo per tutta la notte, 8-12 ore.\n6. Preriscalda il forno a 250°C per 45 minuti.\n7. Cuoci coperto per 20 minuti, poi scoperto per 25 minuti.\n8. Raffredda per 1 ora.'
   };
 
-  return { fromPage: fromPage, PHASES: PHASES, DEF: DEF, parseText: parseText, fromJson: fromJson, assemble: assemble, promptFor: promptFor, SAMPLE: SAMPLE, durations: durations, foldsOf: foldsOf };
+  return { looksMultiPart: looksMultiPart, fromPage: fromPage, PHASES: PHASES, DEF: DEF, parseText: parseText, fromJson: fromJson, assemble: assemble, promptFor: promptFor, SAMPLE: SAMPLE, durations: durations, foldsOf: foldsOf };
 });
