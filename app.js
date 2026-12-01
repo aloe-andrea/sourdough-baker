@@ -26,6 +26,14 @@
     }
     if (raw.welcomed === undefined && (raw.recipes || []).length) st.welcomed = true;      // not a first launch
     delete st.useStarter; delete st.intro; delete st.hint;
+    (st.recipes || []).forEach(function (r, i) {   // a saved copy of a suggested recipe that is now in blocks: use the current one
+      var e = /^cat-/.test(r.id) ? Catalog.find(r.id.slice(4)) : null;
+      if (e && e.staged && r.kind !== 'staged') {
+        var n = Staged.toRecipe(e.staged).recipe; n.id = r.id; n.savedAt = r.savedAt;
+        st.recipes[i] = n;
+        if (st.recipeId === r.id) { st.started = false; st.done = {}; }
+      }
+    });
     return st;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ } }
@@ -616,15 +624,29 @@
   function renderRecipes() {
     var box = $('#recipeList'); box.innerHTML = '';
     S.recipes.forEach(function (rec) {
-      var row = el('button', 'row'); row.type = 'button';
-      row.appendChild(txt('span', '', rname(rec)));
-      row.appendChild(txt('span', 'v', rec.id === S.recipeId ? '✓' : ''));
-      row.addEventListener('click', function () {
+      var row = el('div', 'row withx');
+      var pick = el('button', 'pick'); pick.type = 'button';
+      pick.appendChild(txt('span', 'nm', rname(rec)));
+      pick.appendChild(txt('span', 'v', rec.id === S.recipeId ? '✓' : ''));
+      pick.addEventListener('click', function () {
         if (rec.id === S.recipeId && S.started) { goBack(); return; }
         pickRecipe(rec.id);
       });
+      var del = txt('button', 'del', '×'); del.type = 'button'; del.setAttribute('aria-label', t('rec.delete'));
+      del.addEventListener('click', function () { deleteRecipe(rec.id); });
+      row.appendChild(pick); row.appendChild(del);
       box.appendChild(row);
     });
+  }
+
+  // take a recipe off the list (an old copy, a test); if it is the one in use, nothing is in use any more
+  function deleteRecipe(id) {
+    if (!confirm(t('rec.deleteConfirm'))) return;
+    S.recipes = S.recipes.filter(function (r) { return r.id !== id; });
+    if (S.recipeId === id) { S.recipeId = null; S.started = false; S.done = {}; S.loafG = null; S.leaven = null; S.avoidNight = false; S.nowMode = false; }
+    save(); build(); recompute();
+    if (!S.recipes.length) { show('import', { reset: true }); return; }
+    renderRecipes();
   }
 
   // ---------- step 2: when ----------
