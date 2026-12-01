@@ -189,3 +189,20 @@ body.t-bur .sheet .row.danger { color: #FFB08A; }
 .cta-wrap.above-tabs .btn { flex: 1; min-height: 44px; padding: 8px 10px; font-size: 14px; border-radius: 14px; line-height: 1.2; }
 .cta-wrap.above-tabs #nowSet { flex: 1.4; }
 .cta-wrap.above-tabs #nowBack { background: transparent; border: 1.5px solid var(--btnbg); color: var(--btnbg); font-weight: 600; }
+
+/* blocks cooked in parallel */
+.par .mcard { margin-bottom: 6px; }
+.par .gap { height: 6px; }
+.par .btn { margin: 4px 0 14px; }
+.par .nextup { margin: 10px 6px; font-size: 14px; color: var(--soft); }
+.par .nextup b { color: var(--ink); }
+.lanes { background: var(--card); border: 1px solid var(--cardline); border-radius: 20px; padding: 12px 14px; margin: 14px 0; box-shadow: var(--cardsh); }
+.lanes .h { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--soft); margin-bottom: 8px; }
+.lane { display: grid; grid-template-columns: 88px 1fr; gap: 8px; align-items: center; padding: 5px 0; font-size: 12px; }
+.lane .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lane .track { position: relative; height: 18px; border-radius: 6px; background: var(--cardline); overflow: hidden; }
+.lane .bar { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; background: #E3A818; min-width: 3px; }
+.lane .night { position: absolute; top: 0; bottom: 0; background: rgba(60,40,120,.30); }
+.lanes .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--soft); margin: 4px 0 0 96px; }
+body.t-bur .lane .bar { background: #FF9A3C; }
+.timeline .blk { font-size: 11px; color: var(--soft); margin-right: 6px; text-transform: uppercase; letter-spacing: .05em; }

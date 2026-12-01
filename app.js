@@ -657,7 +657,7 @@
   function renderConfirm() {
     if (!CF) { show(currentRecipe() ? 'home' : 'import', { reset: true }); return; }
     var plan = CF.mode === 'avoid' ? CF.avoid : CF.ideal, notes = $('#cfNotes'), btns = $('#cfButtons');
-    notes.innerHTML = ''; btns.innerHTML = '';
+    notes.innerHTML = ''; btns.innerHTML = ''; $('#cfLanes').innerHTML = '';
     paintPhotos();
     function button(cls, label, fn) { var b = txt('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.addEventListener('click', fn); btns.appendChild(b); }
     if (!plan.ok) {
@@ -670,6 +670,7 @@
     var todo = plan.steps.filter(function (s) { return !s.fatto; }).length;
     $('#cfReady').textContent = dayBrief(plan.target) + ', ' + hhmm(plan.target);
     $('#cfStarts').textContent = t('cf.starts', { day: dayMid(sm.firstAt), t: hhmm(sm.firstAt), n: todo });
+    renderLanes(plan);
     var night = S.quietOn ? sm.nightSteps : [];
     plan.avvisi.forEach(function (a) {
       if (a.codice === 'target-spostato') notes.appendChild(txt('p', 'notice', t('notice.moved', { day: dayMid(plan.target), t: hhmm(plan.target), d: dur(Math.abs(a.spostamentoMin)), dir: t(a.spostamentoMin > 0 ? 'notice.later' : 'notice.earlier') })));
@@ -702,6 +703,32 @@
     } else {
       button('', t('cf.start'), startPlan);
     }
+  }
+
+  // one row per block on a shared time axis, the night window shaded
+  function renderLanes(plan) {
+    var box = $('#cfLanes');
+    if (!plan.ok || !plan.blocks || plan.blocks.length < 2 || !BUILT || !BUILT.blocks) return;
+    var rows = plan.blocks.filter(function (r) { return r.inizio != null; }).sort(function (a, b) { return a.inizio - b.inizio; });
+    if (rows.length < 2) return;
+    var t0 = Math.min.apply(null, rows.map(function (r) { return r.inizio; }));
+    var t1 = Math.max.apply(null, rows.map(function (r) { return r.fine; })), span = Math.max(t1 - t0, 1);
+    var night = S.quietOn ? Planner.blockedIntervals(t0, t1, S.quiet) : [];
+    var wrap = el('div', 'lanes'); wrap.appendChild(txt('div', 'h', t('cf.lanes')));
+    rows.forEach(function (r) {
+      var blk = BUILT.blocks.filter(function (x) { return x.id === r.id; })[0];
+      var lane = el('div', 'lane'), track = el('div', 'track');
+      lane.appendChild(txt('span', 'nm', blk ? L(blk.name) : r.id));
+      night.forEach(function (iv) {
+        var a = Math.max(iv[0], t0), b = Math.min(iv[1], t1);
+        if (b <= a) return;
+        var d = el('div', 'night'); d.style.left = ((a - t0) / span * 100) + '%'; d.style.width = ((b - a) / span * 100) + '%'; track.appendChild(d);
+      });
+      var bar = el('div', 'bar'); bar.style.left = ((r.inizio - t0) / span * 100) + '%'; bar.style.width = (((r.fine - r.inizio) / span) * 100) + '%';
+      track.appendChild(bar); lane.appendChild(track); wrap.appendChild(lane);
+    });
+    var axis = el('div', 'axis'); axis.appendChild(txt('span', '', dayShort(t0) + ' ' + hhmm(t0))); axis.appendChild(txt('span', '', dayShort(t1) + ' ' + hhmm(t1)));
+    wrap.appendChild(axis); box.appendChild(wrap);
   }
 
   function startPlan() {
@@ -750,7 +777,8 @@
     var tm = stepTimes(s, active);
     var card = el.appendChild(el_('div', 'mcard'));
     var ph = card.appendChild(el_('div', 'photo in')); ph.style.backgroundImage = photoUrl(STEP_IMG[s.foto] || 'mood_00');
-    card.appendChild(txt('div', 'k', tm.eyebrow + ' · ' + t('now.stepOf', { i: i + 1, n: n })));
+    var bl = blockLabel(s);
+    card.appendChild(txt('div', 'k', tm.eyebrow + ' · ' + (bl ? bl : t('now.stepOf', { i: i + 1, n: n }))));
     card.appendChild(txt('div', 'name', L(s.nome)));
     var when = card.appendChild(el_('div', 'when'));
     when.appendChild(txt('span', 'day', tm.day)); when.appendChild(txt('span', 'time', tm.time));
@@ -772,6 +800,37 @@
   }
   function el_(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
+  // the name of the block a step belongs to ('' for a recipe without blocks)
+  function blockLabel(s) {
+    if (!s || !s.block || !BUILT || !BUILT.blocks) return '';
+    var b = BUILT.blocks.filter(function (x) { return x.id === s.block; })[0];
+    return b ? L(b.name) : '';
+  }
+
+  // Several blocks have a step to do at the same time: one card per block, each with its own Done.
+  function renderParallel(act) {
+    var car = $('#nowCarousel'), par = $('#nowParallel');
+    car.hidden = true; $('#nowEmpty').hidden = true; par.hidden = false; par.className = 'par'; par.innerHTML = '';
+    $('#nowDone').hidden = true; $('#nowSet').hidden = true; $('#nowBack').hidden = true;
+    par.appendChild(txt('div', 'label', t('now.parallel')));
+    var activeIds = {};
+    act.forEach(function (s) {
+      activeIds[s.id] = true;
+      var slide = par.appendChild(el_('div', 'slide-par'));
+      fillSlide(slide, s, PLAN.steps.indexOf(s), PLAN.steps.length, true);
+      if (Date.now() >= s.inizio) {
+        var b = txt('button', 'btn', t('now.done') + ' · ' + blockLabel(s)); b.type = 'button';
+        b.addEventListener('click', function () { markDone(s.id); });
+        par.appendChild(b);
+      }
+    });
+    var nxt = PLAN.steps.filter(function (s) { return !s.fatto && S.done[s.id] == null && !activeIds[s.id] && s.inizio != null; })[0];
+    if (nxt) par.appendChild(txt('p', 'nextup', t('now.next') + ': ' + L(nxt.nome) + ' (' + blockLabel(nxt) + ') · ' + dayLabel(nxt.inizio) + ' ' + hhmm(nxt.inizio)));
+    var nDone = (PLAN.blocks || []).filter(function (x) { return x.stato === 'done'; }).length;
+    if (nDone) par.appendChild(txt('p', 'nextup', t('now.blocksDone', { n: nDone })));
+    tickTimer = setInterval(function () { renderNow(); }, 15000);
+  }
+
   function nowButtons() {
     var a = activeStep(), onActive = NOW.idx === NOW.active;
     $('#nowDone').hidden = !(a && onActive && Date.now() >= a.inizio);
@@ -784,6 +843,9 @@
     clearInterval(tickTimer);
     var car = $('#nowCarousel'), empty = $('#nowEmpty'), done = $('#nowDone');
     car.innerHTML = '';
+    var par = $('#nowParallel'), act = PLAN && PLAN.ok ? activeSteps() : [];
+    if (BUILT && BUILT.blocks && act.length > 1) { renderParallel(act); return; }
+    par.hidden = true; par.innerHTML = '';
     var a = PLAN && PLAN.ok ? activeStep() : null;
     if (!a) {
       car.hidden = true; empty.hidden = false;
@@ -888,13 +950,15 @@
     head.appendChild(time);
     head.appendChild(txt('span', 'name', L(s.nome)));
     var meta = document.createElement('span'); meta.className = 'meta';
-    if (s.fatto) meta.textContent = t('chip.done');
+    var blab = blockLabel(s);
+    if (s.fatto) meta.textContent = (blab ? blab + ' · ' : '') + t('chip.done');
     else {
       var bits = [s.entro > s.inizio ? t('chip.by', { t: hhmm(s.entro) }) : t('chip.exact'), t('chip.then', { d: dur(s.durataMin) })];
       if (isNight) bits.push(t('plan.night'));
       if (s.allungato) bits.push(t('chip.long'));
       if (s.accorciato) bits.push(t('chip.short'));
       if (s.stimato) bits.push(t('chip.est'));
+      if (blab) bits.unshift(blab);
       meta.textContent = bits.join(' · ');
     }
     head.appendChild(meta);
