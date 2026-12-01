@@ -490,15 +490,15 @@
     return frag;
   }
 
-  // the dough: one list, or one card per stage for a recipe in stages
+  // the dough: one list, or one card per block for a recipe in blocks
   function appendDough(box, b, label) {
-    if (!b.stages) {
+    if (!b.blocks) {
       var card = el('div', 'card'); card.appendChild(doughRows(b));
       if (label) box.appendChild(txt('div', 'label', t('ing.dough')));
       box.appendChild(card);
       return;
     }
-    b.stages.forEach(function (st) {
+    b.blocks.forEach(function (st) {
       box.appendChild(txt('div', 'label', L(st.name)));
       var card = el('div', 'card');
       st.items.forEach(function (i) {

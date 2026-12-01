@@ -59,7 +59,7 @@ test('panettone: every text exists in English and Italian and has no em dash', (
 test('panettone: weights are the Mulino Padano recipe divided by 10', () => {
   const rec = Staged.toRecipe(pan.staged).recipe;
   const b = Recipe.fromStaged(rec, 'uno11-uno12', {});
-  const st = id => b.stages.filter(s => s.id === id)[0];
+  const st = id => b.blocks.filter(s => s.id === id)[0];
   const g = (stage, re) => st(stage).items.filter(i => i.g != null && re.test(i.name.en)).map(i => i.g)[0];
   assert.strictEqual(g('first', /Flour/), 500);
   assert.strictEqual(g('first', /Water/), 250);

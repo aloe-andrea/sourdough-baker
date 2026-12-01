@@ -204,4 +204,22 @@ test('toRecipe: a flat steps list in block order, and the stages view that fromS
   assert.deepStrictEqual(r.stages.find(s => s.id === 'second').includes, ['first']);
 });
 
+test('fromStaged: blocks keep their own steps (the same objects as the flat list) and card items; only the block nobody needs is final', () => {
+  const b = build();
+  assert.deepStrictEqual(b.blocks.map(x => x.id), ['refresh', 'first', 'second']);
+  assert.deepStrictEqual(b.blocks.map(x => x.final), [false, false, true]);
+  assert.deepStrictEqual(b.blocks[2].steps.map(s => s.id), ['second-dough', 'bake']);
+  assert.strictEqual(b.blocks[2].steps[0], b.steps[2]);
+  assert.ok(b.steps.every(s => s.block === s.stage));
+  const second = b.blocks[2].items;
+  assert.ok(second[0].included && second[0].g === 900);   // the first dough, as one line
+  assert.strictEqual(second.filter(x => x.g != null && !x.included).length, 2);
+});
+test('fromStaged: a recipe saved with only stages (no blocks) is read too', () => {
+  const b = Recipe.fromStaged(fixture(), 'uno11-uno12', {});
+  assert.strictEqual(b.steps.length, 4);
+  assert.strictEqual(b.blocks.length, 3);
+  assert.strictEqual(b.loafG, 500 + 250 + 150 + 120 + 8);
+});
+
 console.log(passed + ' test passati');

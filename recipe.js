@@ -294,12 +294,15 @@
   }
 
 
-  // ---------- a recipe made of stages ----------
-  // Same result shape as fromImported, with the ingredients grouped by stage. See staged.js.
+  // ---------- a recipe made of blocks ----------
+  // Same result shape as fromImported. Each block keeps its own steps and card items (see blocks.js).
+  // steps is the flat list in block order; every step also names its block. Recipes saved before the
+  // blocks shape have only stages; Staged.normalize turns them into blocks first.
   function fromStaged(recipe, presetId, opts) {
     opts = opts || {};
+    var blocks = recipe.blocks || (typeof Staged !== 'undefined' ? Staged : require('./staged.js')).normalize(recipe).recipe.blocks;
     var total = 0;
-    recipe.stages.forEach(function (st) { if (!st.consumed) (st.ingredients || []).forEach(function (i) { if (i.g != null) total += i.g; }); });
+    blocks.forEach(function (b) { if (!b.consumed) (b.ingredients || []).forEach(function (i) { if (i.g != null) total += i.g; }); });
     var loaf = opts.loafG > 0 ? opts.loafG : total, scale = total > 0 ? loaf / total : 1;
     function rnd(g, up) {
       var v = g * scale;
@@ -307,16 +310,21 @@
       return (up ? Math.ceil(v * 10 - 1e-9) : Math.round(v * 10)) / 10;
     }
     var byId = {};
-    recipe.stages.forEach(function (st) { byId[st.id] = st; });
-    function items(st) {
-      return (st.ingredients || []).map(function (i) {
+    blocks.forEach(function (b) { byId[b.id] = b; });
+    function items(b) {
+      return (b.ingredients || []).map(function (i) {
         return i.g != null ? { name: i.name, g: rnd(i.g, i.roundUp), type: i.type } : { name: i.name, text: i.qty, type: i.type };
       });
     }
+    // the blocks that take in this block's result (not the consumed ones, which are used up before)
+    function producers(id) {
+      return blocks.filter(function (x) { return !x.consumed && (x.needs || []).some(function (nd) { return nd.block === id; }); })
+        .map(function (x) { return x.id; });
+    }
     function weight(id) {
-      var st = byId[id], w = 0;
-      items(st).forEach(function (i) { if (i.g != null) w += i.g; });
-      (st.includes || []).forEach(function (inc) { w += weight(inc); });
+      var w = 0;
+      items(byId[id]).forEach(function (i) { if (i.g != null) w += i.g; });
+      producers(id).forEach(function (inc) { w += weight(inc); });
       return w;
     }
     function lines(useIds, includeIds) {
@@ -330,24 +338,31 @@
       Object.keys(text || {}).forEach(function (l) { o[l] = String(text[l]).replace(/\{g:(\d+)\}/g, function (m, n) { return Calc.formatG(Math.round(+n * scale)); }); });
       return o;
     }
-    var steps = recipe.steps.map(function (s) {
+    var steps = [];
+    var blockOut = blocks.map(function (b) {
+      var own = (b.steps || []).map(function (s) {
+        var step = {
+          id: s.id, block: b.id, stage: b.id, nome: s.name, tipo: 'attesa',
+          durata: { min: s.minutes.min, target: s.minutes.target, max: s.minutes.max },
+          sensibileTemperatura: !s.temperatureFixed, foto: s.photo || 'pane',
+          istruzioni: fmt(s.instructions), segnale: fmt(s.signal),
+          stimato: !!s.estimated, grammi: lines(s.uses, s.includes)
+        };
+        steps.push(step);
+        return step;
+      });
       return {
-        id: s.id, stage: s.stage, nome: s.name, tipo: 'attesa',
-        durata: { min: s.minutes.min, target: s.minutes.target, max: s.minutes.max },
-        sensibileTemperatura: !s.temperatureFixed, foto: s.photo || 'pane',
-        istruzioni: fmt(s.instructions), segnale: fmt(s.signal),
-        stimato: !!s.estimated, grammi: lines(s.uses, s.includes)
+        id: b.id, name: b.name, consumed: !!b.consumed, final: !(b.needs && b.needs.length),
+        needs: b.needs || [], readyWindow: b.readyWindow || null, steps: own,
+        items: lines(null, producers(b.id)).concat(items(b))
       };
     });
-    var stages = recipe.stages.map(function (st) {
-      return { id: st.id, name: st.name, consumed: !!st.consumed, items: lines(null, st.includes).concat(items(st)) };
-    });
     var flat = [];
-    recipe.stages.forEach(function (st) {
-      if (st.consumed) return;
-      items(st).forEach(function (i) { if (i.g != null) flat.push({ name: (i.name && (i.name.en || i.name.it)) || '', g: i.g, type: i.type || 'other' }); });
+    blocks.forEach(function (b) {
+      if (b.consumed) return;
+      items(b).forEach(function (i) { if (i.g != null) flat.push({ name: (i.name && (i.name.en || i.name.it)) || '', g: i.g, type: i.type || 'other' }); });
     });
-    return { steps: steps, ingredients: flat, stages: stages, feeds: {}, starterG: 0, scale: scale, loafG: loaf };
+    return { steps: steps, ingredients: flat, blocks: blockOut, feeds: {}, starterG: 0, scale: scale, loafG: loaf };
   }
 
   return { PRESETS: PRESETS, METHODS: METHODS, buildRecipe: buildRecipe, fromImported: fromImported, fromStaged: fromStaged };
