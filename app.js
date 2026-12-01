@@ -187,17 +187,22 @@
   function compute(done, avoid, target) {
     if (!BUILT) return { ok: false, steps: [], avvisi: [] };
     return Planner.plan({
-      steps: currentSteps(),
+      steps: currentSteps(), blocks: BUILT.blocks,
       target: target != null ? target : S.target, tempC: S.tempC,
       quiet: avoid ? S.quiet : null,
       now: Date.now(), done: done
     });
   }
   function recompute() { PLAN = compute(S.done, S.avoidNight); return PLAN; }
-  function activeStep() {
-    if (!PLAN || !PLAN.ok) return null;
-    return PLAN.steps.filter(function (s) { return !s.fatto; })[0] || null;
+  // the steps you can act on now: one per block for a recipe in blocks, otherwise the first not done
+  function activeSteps() {
+    if (!PLAN || !PLAN.ok) return [];
+    if (BUILT && BUILT.blocks) return Flow.activeSteps(PLAN, BUILT.blocks, S.done);
+    var first = PLAN.steps.filter(function (s) { return !s.fatto; })[0];
+    return first ? [first] : [];
   }
+  function activeStep() { return activeSteps()[0] || null; }
+  function isActiveStep(id) { return activeSteps().some(function (s) { return s.id === id; }); }
 
   var lastDone = 0;
   function redrawCook() { if (view === 'now') renderNow(); else if (view === 'plan') renderPlan(); }
@@ -219,6 +224,10 @@
 
   // a step before the current one: go back to it (it and the later ones are not done any more)
   function unmarkDone(id) {
+    if (BUILT && BUILT.blocks) {
+      S.done = Flow.restart(BUILT.blocks, S.done, id); save(); recompute(); dayIdx = null; redrawCook();
+      return;
+    }
     var steps = currentSteps(), idx = -1;
     steps.forEach(function (s, i) { if (s.id === id) idx = i; });
     var next = {};
@@ -231,6 +240,15 @@
 
   // make any step the current one: the steps before it count as done
   function setCurrent(id) {
+    if (BUILT && BUILT.blocks) {
+      if (isActiveStep(id)) return;
+      if (S.done[id] != null) { unmarkDone(id); return; }
+      var r = Flow.setCurrent(BUILT.blocks, S.done, id, Date.now());
+      if (!r.count) return;
+      if (!confirm(t('cur.confirm', { n: r.count }))) return;
+      applyDone(r.done);
+      return;
+    }
     var steps = currentSteps(), idx = -1;
     steps.forEach(function (s, i) { if (s.id === id) idx = i; });
     var a = activeStep(), ai = steps.length;
@@ -498,6 +516,7 @@
       box.appendChild(card);
       return;
     }
+    var running = S.started && PLAN && PLAN.ok && PLAN.blocks;
     b.blocks.forEach(function (st) {
       box.appendChild(txt('div', 'label', L(st.name)));
       var card = el('div', 'card');
@@ -508,6 +527,16 @@
         card.appendChild(row);
       });
       box.appendChild(card);
+      var bits = [st.steps.length === 1 ? t('blk.step') : t('blk.steps', { n: st.steps.length })];
+      var need = (st.needs || [])[0];
+      if (need) {
+        var to = b.blocks.filter(function (x) { return x.id === need.block; })[0];
+        var ts = to && to.steps.filter(function (x) { return x.id === need.step; })[0];
+        if (ts) bits.push(t('blk.usedIn', { step: L(ts.nome), block: L(to.name) }));
+      }
+      var state = running ? PLAN.blocks.filter(function (x) { return x.id === st.id; })[0] : null;
+      if (state) bits.push(t('blk.' + state.stato));
+      box.appendChild(txt('p', 'hint', bits.join(' · ')));
     });
   }
 
@@ -547,7 +576,7 @@
   }
   function nextQuarter() { var g = 15 * MIN; return Math.ceil(Date.now() / g) * g; }
   function earliestNow(quiet) {
-    return Planner.earliest({ steps: currentSteps(), tempC: S.tempC, quiet: quiet || null, start: nextQuarter() });
+    return Planner.earliest({ steps: currentSteps(), blocks: BUILT.blocks, tempC: S.tempC, quiet: quiet || null, start: nextQuarter() });
   }
   function renderHome() {
     if (!currentRecipe()) { show('import', { reset: true }); return; }
@@ -877,7 +906,7 @@
       if (need) detail.appendChild(txt('p', 'grams', need));
       detail.appendChild(txt('p', '', L(s.istruzioni)));
       detail.appendChild(txt('p', 'signal', L(s.segnale)));
-      var isActive = activeStep() && activeStep().id === s.id;
+      var isActive = isActiveStep(s.id);
       var done = txt('button', '', isActive ? t('act.done') : t('cur.set')); done.type = 'button';
       done.addEventListener('click', function () { if (isActive) markDone(s.id); else setCurrent(s.id); });
       detail.appendChild(done);
