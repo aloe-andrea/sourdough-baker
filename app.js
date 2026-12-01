@@ -717,8 +717,10 @@
     var wrap = el('div', 'lanes'); wrap.appendChild(txt('div', 'h', t('cf.lanes')));
     rows.forEach(function (r) {
       var blk = BUILT.blocks.filter(function (x) { return x.id === r.id; })[0];
-      var lane = el('div', 'lane'), track = el('div', 'track');
-      lane.appendChild(txt('span', 'nm', blk ? L(blk.name) : r.id));
+      var lane = el('div', 'lane'), track = el('div', 'track'), top = el('div', 'top');
+      top.appendChild(txt('span', 'nm', blk ? L(blk.name) : r.id));
+      top.appendChild(txt('span', 'when', dayShort(r.inizio) + ' ' + hhmm(r.inizio) + ' → ' + dayShort(r.fine) + ' ' + hhmm(r.fine)));
+      lane.appendChild(top);
       night.forEach(function (iv) {
         var a = Math.max(iv[0], t0), b = Math.min(iv[1], t1);
         if (b <= a) return;
@@ -727,8 +729,8 @@
       var bar = el('div', 'bar'); bar.style.left = ((r.inizio - t0) / span * 100) + '%'; bar.style.width = (((r.fine - r.inizio) / span) * 100) + '%';
       track.appendChild(bar); lane.appendChild(track); wrap.appendChild(lane);
     });
-    var axis = el('div', 'axis'); axis.appendChild(txt('span', '', dayShort(t0) + ' ' + hhmm(t0))); axis.appendChild(txt('span', '', dayShort(t1) + ' ' + hhmm(t1)));
-    wrap.appendChild(axis); box.appendChild(wrap);
+    if (night.length) wrap.appendChild(txt('p', 'key', t('cf.laneNight')));
+    box.appendChild(wrap);
   }
 
   function startPlan() {
