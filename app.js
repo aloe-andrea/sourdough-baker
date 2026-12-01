@@ -841,7 +841,7 @@
   }
 
   // ---------- "now" screen: the current step, with the other steps a swipe away ----------
-  var NOW = { idx: 0, active: -1 };
+  var NOW = { idx: 0, active: -1, steps: [], group: false };
 
   function stepTimes(s, active) {
     var now = Date.now(), r = { eyebrow: '', day: '', time: '', sub: '' };
@@ -894,34 +894,26 @@
     return b ? L(b.name) : '';
   }
 
-  // Several blocks have a step to do at the same time: one card per block, each with its own Done.
-  function renderParallel(act) {
-    var car = $('#nowCarousel'), par = $('#nowParallel');
-    car.hidden = true; $('#nowEmpty').hidden = true; par.hidden = false; par.className = 'par'; par.innerHTML = '';
-    $('#nowDone').hidden = true; $('#nowSet').hidden = true; $('#nowBack').hidden = true;
-    par.appendChild(txt('div', 'label', t('now.parallel')));
-    var activeIds = {};
+  // Several blocks have a step to do at the same time: one slide with a card per block, each with its own Done.
+  // The slides before and after it are the other steps, a swipe away, as for a recipe without blocks.
+  function fillGroup(box, act) {
+    box.innerHTML = '';
+    box.appendChild(txt('div', 'label', t('now.parallel')));
     act.forEach(function (s) {
-      activeIds[s.id] = true;
-      var slide = par.appendChild(el_('div', 'slide-par'));
-      fillSlide(slide, s, PLAN.steps.indexOf(s), PLAN.steps.length, true);
+      var card = box.appendChild(el_('div', 'slide-par'));
+      fillSlide(card, s, PLAN.steps.indexOf(s), PLAN.steps.length, true);
       if (Date.now() >= s.inizio) {
         var b = txt('button', 'btn', t('now.done') + ' · ' + blockLabel(s)); b.type = 'button';
         b.addEventListener('click', function () { markDone(s.id); });
-        par.appendChild(b);
+        box.appendChild(b);
       }
     });
-    var nxt = PLAN.steps.filter(function (s) { return !s.fatto && S.done[s.id] == null && !activeIds[s.id] && s.inizio != null; })[0];
-    if (nxt) par.appendChild(txt('p', 'nextup', t('now.next') + ': ' + L(nxt.nome) + ' (' + blockLabel(nxt) + ') · ' + dayLabel(nxt.inizio) + ' ' + hhmm(nxt.inizio)));
-    var nDone = (PLAN.blocks || []).filter(function (x) { return x.stato === 'done'; }).length;
-    if (nDone) par.appendChild(txt('p', 'nextup', t('now.blocksDone', { n: nDone })));
-    tickTimer = setInterval(function () { renderNow(); }, 15000);
   }
 
   function nowButtons() {
     setTimeout(fitScreen, 0);
     var a = activeStep(), onActive = NOW.idx === NOW.active;
-    $('#nowDone').hidden = !(a && onActive && Date.now() >= a.inizio);
+    $('#nowDone').hidden = NOW.group || !(a && onActive && Date.now() >= a.inizio);
     $('#nowSet').hidden = !a || onActive;
     $('#nowSet').textContent = t(NOW.idx > NOW.active ? 'cur.setShort' : 'cur.restartShort');
     $('#nowBack').hidden = !a || onActive;
@@ -932,10 +924,8 @@
     clearInterval(tickTimer);
     var car = $('#nowCarousel'), empty = $('#nowEmpty'), done = $('#nowDone');
     car.innerHTML = '';
-    var par = $('#nowParallel'), act = PLAN && PLAN.ok ? activeSteps() : [];
-    if (BUILT && BUILT.blocks && act.length > 1) { renderParallel(act); return; }
-    par.hidden = true; par.innerHTML = '';
-    var a = PLAN && PLAN.ok ? activeStep() : null;
+    var act = PLAN && PLAN.ok ? activeSteps() : [];
+    var a = act[0] || null;
     if (!a) {
       car.hidden = true; empty.hidden = false;
       $('#nowEmptyText').textContent = PLAN && PLAN.ok ? t('now.finished') : t('notice.none');
@@ -945,25 +935,35 @@
     }
     car.hidden = false; empty.hidden = true;
     done.textContent = t('now.done'); done.dataset.mode = '';
-    var steps = PLAN.steps, n = steps.length, activeIdx = steps.indexOf(a), slides = [];
+    var group = !!(BUILT && BUILT.blocks && act.length > 1);
+    var steps = PLAN.steps, n = steps.length, slides = [], stepOf = [], activeIdx = -1, key = act.map(function (x) { return x.id; }).join(',');
+    var actIds = {}; act.forEach(function (x) { actIds[x.id] = true; });
     steps.forEach(function (s, i) {
-      var sl = el_('div', 'slide'); fillSlide(sl, s, i, n, i === activeIdx); car.appendChild(sl); slides.push(sl);
+      var sl = el_('div', 'slide');
+      if (group && actIds[s.id]) {
+        if (activeIdx >= 0) return;   // the group slide already holds every active step
+        sl.className = 'slide group'; fillGroup(sl, act); activeIdx = slides.length;
+      } else {
+        fillSlide(sl, s, i, n, s === a);
+        if (s === a) activeIdx = slides.length;
+      }
+      car.appendChild(sl); slides.push(sl); stepOf.push(s);
     });
-    NOW.active = activeIdx; NOW.idx = activeIdx;
+    NOW.active = activeIdx; NOW.idx = activeIdx; NOW.steps = stepOf; NOW.group = group;
     car.scrollLeft = slides[activeIdx].offsetLeft - car.offsetLeft - parseFloat(getComputedStyle(car).paddingLeft || 0);
     var raf = 0;
     car.onscroll = function () {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(function () {
-        var step = slides[0].offsetWidth + 12, idx = Math.max(0, Math.min(n - 1, Math.round(car.scrollLeft / step)));
+        var step = slides[0].offsetWidth + 12, idx = Math.max(0, Math.min(slides.length - 1, Math.round(car.scrollLeft / step)));
         if (idx !== NOW.idx) { NOW.idx = idx; nowButtons(); }
       });
     };
     nowButtons();
     tickTimer = setInterval(function () {
-      var cur = activeStep();
-      if (!cur || steps.indexOf(cur) !== activeIdx) { renderNow(); return; }
-      fillSlide(slides[activeIdx], a, activeIdx, n, true);
+      var now = activeSteps();
+      if (!now.length || now.map(function (x) { return x.id; }).join(',') !== key) { renderNow(); return; }
+      if (group) fillGroup(slides[activeIdx], now); else fillSlide(slides[activeIdx], a, steps.indexOf(a), n, true);
       nowButtons();
     }, 15000);
   }
@@ -1245,7 +1245,7 @@
       var a = activeStep(); if (a) markDone(a.id);
     });
     $('#nowSet').addEventListener('click', function () {
-      var s = PLAN && PLAN.steps[NOW.idx];
+      var s = NOW.steps && NOW.steps[NOW.idx];
       if (s) setCurrent(s.id);
     });
     $('#nowBack').addEventListener('click', function () {
