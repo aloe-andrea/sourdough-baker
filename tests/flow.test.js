@@ -86,4 +86,48 @@ test('summary: a plan that is not ok gives nulls and no crash', () => {
   assert.strictEqual(s.readyAt, null);
   assert.deepStrictEqual(s.nightSteps, []);
 });
+// ---------- blocks cooked in parallel ----------
+const mkStep = (id, block, h) => ({ id: id, block: block, inizio: at(h, 0), fatto: false });
+const BLK = [
+  { id: 'starter', needs: [{ block: 'first', step: 'first-dough' }], steps: [{ id: 'starter-1' }, { id: 'starter-2' }] },
+  { id: 'first', needs: [{ block: 'second', step: 'second-dough' }], steps: [{ id: 'first-dough' }, { id: 'first-rise' }] },
+  { id: 'aroma', needs: [{ block: 'second', step: 'second-dough' }], steps: [{ id: 'aroma-1' }] },
+  { id: 'second', needs: [], steps: [{ id: 'second-dough' }, { id: 'bake' }] }
+];
+const PLAN = { steps: [mkStep('starter-1', 'starter', 8), mkStep('aroma-1', 'aroma', 9), mkStep('starter-2', 'starter', 11),
+  mkStep('first-dough', 'first', 14), mkStep('first-rise', 'first', 20), mkStep('second-dough', 'second', 23), mkStep('bake', 'second', 24)] };
+const ids = (a) => a.map(s => s.id);
+
+test('activeSteps: at the start the first step of each block without a feeder is active, not the dependent ones', () => {
+  assert.deepStrictEqual(ids(Flow.activeSteps(PLAN, BLK, {})), ['starter-1', 'aroma-1']);
+});
+test('activeSteps: first-dough waits for the last starter step to be done', () => {
+  assert.ok(!ids(Flow.activeSteps(PLAN, BLK, { 'starter-1': 1 })).includes('first-dough'));
+  assert.deepStrictEqual(ids(Flow.activeSteps(PLAN, BLK, { 'starter-1': 1, 'starter-2': 2 })), ['aroma-1', 'first-dough']);
+});
+test('activeSteps: the second dough is active only when first and aroma are done', () => {
+  const d = { 'starter-1': 1, 'starter-2': 2, 'first-dough': 3, 'first-rise': 4 };
+  assert.ok(!ids(Flow.activeSteps(PLAN, BLK, d)).includes('second-dough'));
+  d['aroma-1'] = 5;
+  assert.deepStrictEqual(ids(Flow.activeSteps(PLAN, BLK, d)), ['second-dough']);
+});
+test('activeSteps: a flat plan has one active step, the first not done', () => {
+  const flat = { steps: [{ id: 'a', fatto: true }, { id: 'b', fatto: false }, { id: 'c', fatto: false }] };
+  assert.deepStrictEqual(ids(Flow.activeSteps(flat, null, {})), ['b']);
+});
+test('setCurrent: choosing the second dough marks every feeder block done and counts the new steps', () => {
+  const r = Flow.setCurrent(BLK, {}, 'second-dough', 100);
+  assert.deepStrictEqual(Object.keys(r.done).sort(), ['aroma-1', 'first-dough', 'first-rise', 'starter-1', 'starter-2']);
+  assert.strictEqual(r.count, 5);
+  assert.strictEqual(Flow.setCurrent(BLK, r.done, 'second-dough', 200).count, 0);
+});
+test('setCurrent: choosing the rise of the first dough marks its first step and the starter, not the aroma', () => {
+  const r = Flow.setCurrent(BLK, {}, 'first-rise', 100);
+  assert.deepStrictEqual(Object.keys(r.done).sort(), ['first-dough', 'starter-1', 'starter-2']);
+});
+test('restart: going back to the second starter feed clears everything fed from it and keeps the aroma', () => {
+  const all = { 'starter-1': 1, 'starter-2': 2, 'first-dough': 3, 'first-rise': 4, 'aroma-1': 5, 'second-dough': 6 };
+  assert.deepStrictEqual(Object.keys(Flow.restart(BLK, all, 'starter-2')).sort(), ['aroma-1', 'starter-1']);
+});
+
 console.log(passed + ' test passati');
