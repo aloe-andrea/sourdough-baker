@@ -898,7 +898,6 @@
   // The slides before and after it are the other steps, a swipe away, as for a recipe without blocks.
   function fillGroup(box, act) {
     box.innerHTML = '';
-    box.appendChild(txt('div', 'label', t('now.parallel')));
     act.forEach(function (s) {
       var card = box.appendChild(el_('div', 'slide-par'));
       fillSlide(card, s, PLAN.steps.indexOf(s), PLAN.steps.length, true);
@@ -910,7 +909,29 @@
     });
   }
 
+  // Where you are in the plan: "Now / Coming up / Done", the step number, and a strip with one segment per step.
+  function paintPos() {
+    var box = $('#nowPos'), steps = PLAN && PLAN.ok ? PLAN.steps : [], s = NOW.steps && NOW.steps[NOW.idx];
+    if (!steps.length || !s) { box.hidden = true; return; }
+    var act = activeSteps(), actIds = {}, viewIds = {};
+    act.forEach(function (x) { actIds[x.id] = true; });
+    var inView = NOW.group && NOW.idx === NOW.active ? act : [s];
+    inView.forEach(function (x) { viewIds[x.id] = true; });
+    var nums = inView.map(function (x) { return steps.indexOf(x) + 1; });
+    var tag = NOW.idx === NOW.active ? t('now.tagNow') : NOW.idx > NOW.active ? t('now.tagNext') : t('now.tagDone');
+    var label = nums.length > 1 ? t('now.posMany', { i: nums.join(' + '), n: steps.length }) : t('now.pos', { i: nums[0], n: steps.length });
+    box.hidden = false; box.innerHTML = '';
+    var line = el_('div', 'line'); line.appendChild(txt('b', '', tag));
+    line.appendChild(document.createTextNode(' · ' + label + (nums.length > 1 ? ' · ' + t('now.parallel') : '')));
+    var bar = el_('div', 'bar');
+    steps.forEach(function (x) {
+      bar.appendChild(el_('i', (x.fatto || S.done[x.id] != null ? 'd ' : '') + (actIds[x.id] ? 'a ' : '') + (viewIds[x.id] ? 'v' : '')));
+    });
+    box.appendChild(line); box.appendChild(bar);
+  }
+
   function nowButtons() {
+    paintPos();
     setTimeout(fitScreen, 0);
     var a = activeStep(), onActive = NOW.idx === NOW.active;
     $('#nowDone').hidden = NOW.group || !(a && onActive && Date.now() >= a.inizio);
@@ -927,7 +948,7 @@
     var act = PLAN && PLAN.ok ? activeSteps() : [];
     var a = act[0] || null;
     if (!a) {
-      car.hidden = true; empty.hidden = false;
+      car.hidden = true; empty.hidden = false; $('#nowPos').hidden = true;
       $('#nowEmptyText').textContent = PLAN && PLAN.ok ? t('now.finished') : t('notice.none');
       $('#nowBack').hidden = true; $('#nowSet').hidden = true;
       done.hidden = !(PLAN && PLAN.ok); done.textContent = t('now.again'); done.dataset.mode = 'again';
@@ -950,6 +971,7 @@
       car.appendChild(sl); slides.push(sl); stepOf.push(s);
     });
     NOW.active = activeIdx; NOW.idx = activeIdx; NOW.steps = stepOf; NOW.group = group;
+    slides[activeIdx].classList.add('cur');
     car.scrollLeft = slides[activeIdx].offsetLeft - car.offsetLeft - parseFloat(getComputedStyle(car).paddingLeft || 0);
     var raf = 0;
     car.onscroll = function () {
