@@ -239,6 +239,7 @@
     var p = res.steps.filter(function (s) { return s.id === pin.id && !s.fatto; })[0];
     if (!p || p.inizio == null) return res;
     var old = p.inizio, d = pin.at - old;
+    res.avvisi = (res.avvisi || []).filter(function (x) { return x.codice !== 'target-spostato'; });
     if (!d) return res;
     res.steps.forEach(function (s) {
       if (s.fatto) return;
@@ -252,6 +253,9 @@
       if (b.fine != null && b.fine >= old) b.fine += d;
     });
     res.target += d;
+    // the ready time follows the picked step, so a 'moved' notice against the old request means nothing
+    res.avvisi = (res.avvisi || []).filter(function (x) { return x.codice !== 'target-spostato'; });
+    res.spostamentoMin = 0; res.targetRichiesto = res.target;
     return res;
   }
   function recompute() { PLAN = compute(S.done, S.avoidNight); return PLAN; }
@@ -350,7 +354,11 @@
       steps.forEach(function (s, i) { if (s.id === id && i > 0) prev.push(steps[i - 1].id); });
     }
     prev.forEach(function (pid) {
-      if (next[pid] != null && byId[pid]) next[pid] = now - Math.round(Planner.range(byId[pid], S.tempC).tgt * MIN);
+      if (next[pid] != null && byId[pid]) {
+        // usual duration ago, but not so long ago that the next quarter hour is already past its maximum
+        var rg = Planner.range(byId[pid], S.tempC), grid = 15 * MIN, g = Math.ceil(now / grid) * grid;
+        next[pid] = now - Math.round(Math.max(0, Math.min(rg.tgt * MIN, rg.hi * MIN - (g - now))));
+      }
     });
   }
 
@@ -702,7 +710,7 @@
       if (need) {
         var to = b.blocks.filter(function (x) { return x.id === need.block; })[0];
         var ts = to && to.steps.filter(function (x) { return x.id === need.step; })[0];
-        if (ts) bits.push(t('blk.usedIn', { step: L(ts.nome), block: L(to.name) }));
+        if (ts) bits.push(L(ts.nome) === L(to.name) ? t('blk.usedIn1', { step: L(ts.nome) }) : t('blk.usedIn', { step: L(ts.nome), block: L(to.name) }));
       }
       var state = running ? PLAN.blocks.filter(function (x) { return x.id === st.id; })[0] : null;
       if (state) bits.push(t('blk.' + state.stato));
@@ -818,7 +826,7 @@
     if (whenMode === 'from') {
       fromId = $('#fromStep').value;
       var pf = planFrom(fromId, false);
-      if (!pf.ok) { $('#whenMsg').innerHTML = ''; $('#whenMsg').appendChild(txt('p', 'msg err', t('notice.none'))); return; }
+      if (!pf.ok) { $('#whenMsg').innerHTML = ''; $('#whenMsg').appendChild(txt('p', 'msg err', t('when.fromNo'))); return; }
       CF = { target: pf.target, nowMode: false, fromId: fromId, done: {}, ideal: pf, avoid: null, mode: 'ideal' };
       show('confirm');
       return;
