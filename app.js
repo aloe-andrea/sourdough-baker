@@ -221,13 +221,13 @@
   }
 
   // ---------- plan ----------
-  function compute(done, avoid, target) {
+  function compute(done, avoid, target, searchHours) {
     if (!BUILT) return { ok: false, steps: [], avvisi: [] };
     return Planner.plan({
       steps: currentSteps(), blocks: BUILT.blocks,
       target: target != null ? target : S.target, tempC: S.tempC,
       quiet: avoid ? S.quiet : null,
-      now: Date.now(), done: done
+      now: Date.now(), done: done, searchHours: searchHours
     });
   }
   function recompute() { PLAN = compute(S.done, S.avoidNight); return PLAN; }
@@ -245,6 +245,8 @@
   function redrawCook() { if (view === 'now') renderNow(); else if (view === 'plan') renderPlan(); }
   function applyDone(next) {
     var res = compute(next, S.avoidNight);
+    // a step picked as current can bring the ready time forward by days: look for the closest ready time that works
+    if (!res.ok) res = compute(next, S.avoidNight, null, 24 * 14);
     if (!res.ok) { toast(t('toast.impossible')); return false; }
     S.done = next;
     if (res.target !== S.target) { toast(t('toast.moved', { day: dayMid(res.target), t: hhmm(res.target) })); S.target = res.target; }
@@ -259,10 +261,36 @@
     applyDone(next);
   }
 
+  // The step picked as the current one starts now. The step before it (and the last step of each block
+  // that feeds it) counts as finished a usual duration ago, so the plan is worked out again from the
+  // present time and the ready time moves if it has to.
+  function stampBefore(next, id) {
+    var now = Date.now(), steps = currentSteps(), byId = {}, prev = [];
+    steps.forEach(function (s) { byId[s.id] = s; });
+    if (BUILT && BUILT.blocks) {
+      var at = Blocks.stepIndex(BUILT.blocks)[id];
+      if (!at) return;
+      var blk = BUILT.blocks.filter(function (b) { return b.id === at.block; })[0];
+      if (blk && at.i > 0) prev.push(blk.steps[at.i - 1].id);
+      Blocks.feeders(BUILT.blocks, id).forEach(function (bid) {
+        var b = BUILT.blocks.filter(function (x) { return x.id === bid; })[0];
+        var last = b && b.steps[b.steps.length - 1];
+        if (last) prev.push(last.id);
+      });
+    } else {
+      steps.forEach(function (s, i) { if (s.id === id && i > 0) prev.push(steps[i - 1].id); });
+    }
+    prev.forEach(function (pid) {
+      if (next[pid] != null && byId[pid]) next[pid] = now - Math.round(Planner.range(byId[pid], S.tempC).tgt * MIN);
+    });
+  }
+
   // a step before the current one: go back to it (it and the later ones are not done any more)
   function unmarkDone(id) {
     if (BUILT && BUILT.blocks) {
-      S.done = Flow.restart(BUILT.blocks, S.done, id); save(); recompute(); dayIdx = null; redrawCook();
+      var back = Flow.restart(BUILT.blocks, S.done, id);
+      stampBefore(back, id);
+      applyDone(back);
       return;
     }
     var steps = currentSteps(), idx = -1;
@@ -272,7 +300,8 @@
       var j = -1; steps.forEach(function (s, i) { if (s.id === k) j = i; });
       if (j < idx) next[k] = S.done[k];
     });
-    S.done = next; save(); recompute(); dayIdx = null; redrawCook();
+    stampBefore(next, id);
+    applyDone(next);
   }
 
   // make any step the current one: the steps before it count as done
@@ -283,6 +312,7 @@
       var r = Flow.setCurrent(BUILT.blocks, S.done, id, Date.now());
       if (!r.count) return;
       if (!confirm(t('cur.confirm', { n: r.count }))) return;
+      stampBefore(r.done, id);
       applyDone(r.done);
       return;
     }
@@ -295,6 +325,7 @@
     if (!confirm(t('cur.confirm', { n: idx - ai }))) return;
     var next = Object.assign({}, S.done);
     for (var k = ai; k < idx; k++) next[steps[k].id] = Date.now();
+    stampBefore(next, id);
     applyDone(next);
   }
 
