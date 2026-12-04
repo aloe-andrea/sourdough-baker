@@ -281,6 +281,20 @@
     S.pin = pin;
     return found;
   }
+  // The step before the picked one, left waiting until the later start, may stay out too long: say what to do.
+  function waitHint(id, at) {
+    var steps = currentSteps(), prev = null;
+    if (BUILT && BUILT.blocks) {
+      var x = Blocks.stepIndex(BUILT.blocks)[id];
+      var blk = x && BUILT.blocks.filter(function (b) { return b.id === x.block; })[0];
+      if (blk && x.i > 0) prev = blk.steps[x.i - 1];
+    } else steps.forEach(function (s, i) { if (s.id === id && i > 0) prev = steps[i - 1]; });
+    if (!prev) return null;
+    var r = Planner.range(prev, S.tempC), total = r.tgt * MIN + (at - Date.now());
+    if (total <= r.hi * MIN) return null;
+    return { name: prev.nome, h: Math.round(total / (60 * MIN)), max: Math.round(r.hi / 60), out: at - 60 * MIN };
+  }
+  function hintText(h) { return t('cur.fridge', { name: L(h.name), h: h.h, max: h.max, t: hhmm(h.out) }); }
   function applyDone(next, id) {
     var res = compute(next, S.avoidNight);
     // a step picked as current can bring the ready time forward by days: look for the closest ready time that works
@@ -289,8 +303,9 @@
     // no way to keep the nights free from this step on: the step still starts now, the night rule is dropped
     if (!res.ok && S.avoidNight && id) {
       var later = suggestLater(next, id);
-      if (later && confirm(t('cur.later', { day: dayMid(later.at), t: hhmm(later.at) }))) {
-        next = later.done; S.pin = { id: id, at: later.at };
+      var hint = later ? waitHint(id, later.at) : null;
+      if (later && confirm(t('cur.later', { day: dayMid(later.at), t: hhmm(later.at) }) + (hint ? ' ' + hintText(hint) : ''))) {
+        next = later.done; S.pin = { id: id, at: later.at, hint: hint };
         res = compute(next, true, null, 24 * 14);
       }
     }
@@ -956,6 +971,7 @@
     when.appendChild(txt('span', 'day', tm.day)); when.appendChild(txt('span', 'time', tm.time));
     if (tm.sub) card.appendChild(txt('p', 'line', tm.sub));
     if (s.fatto) return;
+    if (S.pin && S.pin.id === s.id && S.pin.hint) el.appendChild(txt('p', 'notice', hintText(S.pin.hint)));
     var need = needList(s);
     if (need.length) {
       el.appendChild(txt('div', 'label', t('now.needLabel')));
