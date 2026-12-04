@@ -232,3 +232,6 @@ body.t-bur .lane .bar { background: #FF9A3C; }
 .slide { transition: opacity .2s ease; }
 .slide:not(.cur) { opacity: .82; }
 .slide.group .photo { display: none; }
+
+#fromBox { margin-top: 10px; }
+#fromStep { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; font-weight: 600; padding: 10px; border-radius: 12px; border: 1.5px solid var(--cardline); background: var(--card); color: inherit; }

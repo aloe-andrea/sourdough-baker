@@ -750,7 +750,7 @@
   }
 
   // ---------- step 2: when ----------
-  var whenMode = 'pick';
+  var whenMode = 'pick', fromId = null;
   function nextDow(dow, h, m) {
     var d = new Date(); d.setHours(h, m, 0, 0);
     var add = (dow - d.getDay() + 7) % 7;
@@ -775,6 +775,16 @@
     $('#optNow').setAttribute('aria-checked', String(whenMode === 'now'));
     $('#optPick').setAttribute('aria-checked', String(whenMode === 'pick'));
     $('#pickBox').hidden = whenMode !== 'pick';
+    $('#optFrom').className = 'opt' + (whenMode === 'from' ? ' on' : '');
+    $('#optFrom').setAttribute('aria-checked', String(whenMode === 'from'));
+    $('#fromBox').hidden = whenMode !== 'from';
+    var fs = $('#fromStep'); fs.innerHTML = '';
+    currentSteps().forEach(function (s, i) {
+      var o = document.createElement('option'); o.value = s.id; var bl = blockLabel(s);
+      o.textContent = (i + 1) + '. ' + L(s.nome) + (bl ? ' (' + bl + ')' : '');
+      fs.appendChild(o);
+    });
+    if (fromId && currentSteps().some(function (s) { return s.id === fromId; })) fs.value = fromId; else fromId = fs.value;
     var res = earliestNow();
     $('#nowText').textContent = res.ok ? t('when.nowText', { day: dayMid(res.target), t: hhmm(res.target) }) : t('notice.none');
     var box = $('#quickDates'); box.innerHTML = '';
@@ -786,9 +796,33 @@
     });
     paintPhotos();
   }
+  // Starting from a given step: everything before it counts as done, the step starts now.
+  function fromDone(id) {
+    var now = Date.now(), steps = currentSteps(), next = {};
+    if (BUILT.blocks) next = Flow.setCurrent(BUILT.blocks, {}, id, now).done || {};
+    else for (var i = 0; i < steps.length && steps[i].id !== id; i++) next[steps[i].id] = now;
+    stampBefore(next, id);
+    return next;
+  }
+  function planFrom(id, avoid) {
+    var done = fromDone(id), lo = 0, rest = currentSteps().filter(function (s) { return done[s.id] == null; });
+    rest.forEach(function (s) { lo += Planner.range(s, S.tempC).lo * MIN; });
+    var seed = Math.ceil((Date.now() + lo) / (15 * MIN)) * 15 * MIN;
+    var res = compute(done, avoid, seed);
+    if (!res.ok) res = compute(done, avoid, seed, 24 * 14);
+    return res;
+  }
   function continueFromHome() {
     if (!BUILT) return;
     var target, nowMode;
+    if (whenMode === 'from') {
+      fromId = $('#fromStep').value;
+      var pf = planFrom(fromId, false);
+      if (!pf.ok) { $('#whenMsg').innerHTML = ''; $('#whenMsg').appendChild(txt('p', 'msg err', t('notice.none'))); return; }
+      CF = { target: pf.target, nowMode: false, fromId: fromId, done: {}, ideal: pf, avoid: null, mode: 'ideal' };
+      show('confirm');
+      return;
+    }
     if (whenMode === 'now') {
       var res = earliestNow();
       if (!res.ok) { $('#whenMsg').innerHTML = ''; $('#whenMsg').appendChild(txt('p', 'msg err', t('notice.none'))); return; }
@@ -876,6 +910,11 @@
       button('', t('cf.go'), startPlan);
       button('sec', t('cf.avoid'), function () {
         var target = CF.target;
+        if (CF.fromId) {
+          var fv = planFrom(CF.fromId, true);
+          if (!fv.ok) { toast(t('cf.noAvoid'), 6000); return; }
+          CF.avoid = fv; CF.mode = 'avoid'; renderConfirm(); return;
+        }
         if (CF.nowMode) {   // starting now cannot dodge the night: look for the best moment to start instead
           var er = earliestNow(S.quiet);
           if (!er.ok) { toast(t('cf.noAvoid'), 6000); return; }
@@ -922,7 +961,7 @@
     if (!CF) return;
     var plan = CF.mode === 'avoid' ? CF.avoid : CF.ideal;
     if (!plan.ok) return;
-    var done = {};
+    var done = CF.fromId ? fromDone(CF.fromId) : {};
     var prev = { target: S.target, done: S.done, avoidNight: S.avoidNight, nowMode: S.nowMode, started: S.started };
     S.avoidNight = CF.mode === 'avoid'; S.target = plan.target; S.done = done; S.nowMode = CF.nowMode; S.started = true;
     recompute();
@@ -930,7 +969,8 @@
       Object.assign(S, prev); recompute(); save();
       toast(t('toast.impossible')); return;
     }
-    if (Math.abs(PLAN.target - plan.target) >= MIN) { S.target = PLAN.target; toast(t('toast.moved', { day: dayMid(PLAN.target), t: hhmm(PLAN.target) })); }
+    if (CF.fromId) S.target = PLAN.target;
+    else if (Math.abs(PLAN.target - plan.target) >= MIN) { S.target = PLAN.target; toast(t('toast.moved', { day: dayMid(PLAN.target), t: hhmm(PLAN.target) })); }
     CF = null; dayIdx = null; pending.target = null;
     save(); show('now');
   }
@@ -1350,7 +1390,9 @@
     function pick(mode) { whenMode = mode; renderHome(); }
     $('#optNow').addEventListener('click', function () { pick('now'); });
     $('#optPick').addEventListener('click', function (e) { if (whenMode !== 'pick') pick('pick'); });
-    [['#optNow', 'now'], ['#optPick', 'pick']].forEach(function (o) {
+    $('#optFrom').addEventListener('click', function (e) { if (whenMode !== 'from') pick('from'); });
+    $('#fromStep').addEventListener('change', function (e) { fromId = e.target.value; });
+    [['#optNow', 'now'], ['#optPick', 'pick'], ['#optFrom', 'from']].forEach(function (o) {
       $(o[0]).addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === $(o[0])) { e.preventDefault(); pick(o[1]); } });
     });
     $('#target').addEventListener('change', function (e) { if (e.target.value) pending.target = new Date(e.target.value).getTime(); });
