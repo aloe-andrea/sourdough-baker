@@ -223,12 +223,36 @@
   // ---------- plan ----------
   function compute(done, avoid, target, searchHours) {
     if (!BUILT) return { ok: false, steps: [], avvisi: [] };
-    return Planner.plan({
+    var res = Planner.plan({
       steps: currentSteps(), blocks: BUILT.blocks,
       target: target != null ? target : S.target, tempC: S.tempC,
       quiet: avoid ? S.quiet : null,
       now: Date.now(), done: done, searchHours: searchHours
     });
+    return pinStart(res, done);
+  }
+  // The step picked as current starts exactly when it was picked, not on the next quarter hour:
+  // it and everything after it move by the difference, and so does the ready time.
+  function pinStart(res, done) {
+    var pin = S.pin;
+    if (!res.ok || !pin || done[pin.id] != null) return res;
+    var p = res.steps.filter(function (s) { return s.id === pin.id && !s.fatto; })[0];
+    if (!p || p.inizio == null) return res;
+    var old = p.inizio, d = pin.at - old;
+    if (!d) return res;
+    res.steps.forEach(function (s) {
+      if (s.fatto) return;
+      if (s.inizio != null && s.inizio >= old) {
+        s.inizio += d; if (s.fine != null) s.fine += d;
+        if (s.dalle != null) s.dalle += d; if (s.entro != null) s.entro += d;
+      } else if (s.fine != null && s.fine >= old) { s.fine += d; if (s.durataMin != null) s.durataMin = Math.round((s.fine - s.inizio) / MIN); }
+    });
+    (res.blocks || []).forEach(function (b) {
+      if (b.inizio != null && b.inizio >= old) b.inizio += d;
+      if (b.fine != null && b.fine >= old) b.fine += d;
+    });
+    res.target += d;
+    return res;
   }
   function recompute() { PLAN = compute(S.done, S.avoidNight); return PLAN; }
   // the steps you can act on now: one per block for a recipe in blocks, otherwise the first not done
@@ -247,9 +271,17 @@
     var res = compute(next, S.avoidNight);
     // a step picked as current can bring the ready time forward by days: look for the closest ready time that works
     if (!res.ok) res = compute(next, S.avoidNight, null, 24 * 14);
+    var nightOff = false;
+    // no way to keep the nights free from this step on: the step still starts now, the night rule is dropped
+    if (!res.ok && S.avoidNight) {
+      res = compute(next, false);
+      if (!res.ok) res = compute(next, false, null, 24 * 14);
+      nightOff = res.ok;
+    }
     if (!res.ok) { toast(t('toast.impossible')); return false; }
     S.done = next;
-    if (res.target !== S.target) { toast(t('toast.moved', { day: dayMid(res.target), t: hhmm(res.target) })); S.target = res.target; }
+    if (nightOff) { S.avoidNight = false; toast(t('toast.nightOff')); }
+    if (res.target !== S.target && !nightOff) { toast(t('toast.moved', { day: dayMid(res.target), t: hhmm(res.target) })); S.target = res.target; }
     save(); recompute(); dayIdx = null; redrawCook();
     return true;
   }
@@ -266,6 +298,7 @@
   // present time and the ready time moves if it has to.
   function stampBefore(next, id) {
     var now = Date.now(), steps = currentSteps(), byId = {}, prev = [];
+    S.pin = { id: id, at: now };
     steps.forEach(function (s) { byId[s.id] = s; });
     if (BUILT && BUILT.blocks) {
       var at = Blocks.stepIndex(BUILT.blocks)[id];

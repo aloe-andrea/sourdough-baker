@@ -156,6 +156,7 @@
       'notice.earlier': 'earlier',
       'notice.over': 'The previous step ran past its maximum time. Check your starter before going on.',
       'notice.none': 'I cannot find a workable time within 36 hours. Try picking another time.',
+      'toast.nightOff': 'The nights cannot be kept free from this step on. The plan now ignores the night.',
       'toast.impossible': 'With that timing the bread cannot be finished within 36 hours. The step was not marked.',
       'toast.moved': 'Your bread moves to {day} at {t}.',
 
@@ -435,6 +436,7 @@
       'notice.earlier': 'prima',
       'notice.over': 'Il passo precedente ha superato la durata massima prevista. Controlla il lievito prima di proseguire.',
       'notice.none': 'Non trovo un orario fattibile entro 36 ore. Prova a scegliere un altro orario.',
+      'toast.nightOff': 'Da questo passo non si riescono a evitare le notti. Il piano ora ignora la notte.',
       'toast.impossible': 'Con questo orario il pane non si può chiudere entro 36 ore. Il passo non è stato segnato.',
       'toast.moved': 'Il pane slitta a {day} alle {t}.',
 
