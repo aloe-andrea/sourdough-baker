@@ -221,13 +221,13 @@
   }
 
   // ---------- plan ----------
-  function compute(done, avoid, target, searchHours) {
+  function compute(done, avoid, target, searchHours, nowAt) {
     if (!BUILT) return { ok: false, steps: [], avvisi: [] };
     var res = Planner.plan({
       steps: currentSteps(), blocks: BUILT.blocks,
       target: target != null ? target : S.target, tempC: S.tempC,
       quiet: avoid ? S.quiet : null,
-      now: Date.now(), done: done, searchHours: searchHours
+      now: nowAt || Date.now(), done: done, searchHours: searchHours
     });
     return pinStart(res, done);
   }
@@ -267,12 +267,33 @@
 
   var lastDone = 0;
   function redrawCook() { if (view === 'now') renderNow(); else if (view === 'plan') renderPlan(); }
-  function applyDone(next) {
+  // Starting the picked step now cannot keep the nights free: look for the first later time, within a day,
+  // from which the plan does skip the night steps.
+  function suggestLater(next, id) {
+    var pin = S.pin, base = Date.now(), found = null;
+    for (var k = 1; k <= 48 && !found; k++) {
+      var T = base + k * 30 * MIN, n2 = Object.assign({}, next);
+      stampBefore(n2, id, T); S.pin = null;
+      var r = compute(n2, true, null, undefined, T);
+      var p = r.ok ? r.steps.filter(function (s) { return s.id === id && !s.fatto; })[0] : null;
+      if (p && p.inizio != null) found = { done: n2, at: p.inizio, res: r };
+    }
+    S.pin = pin;
+    return found;
+  }
+  function applyDone(next, id) {
     var res = compute(next, S.avoidNight);
     // a step picked as current can bring the ready time forward by days: look for the closest ready time that works
     if (!res.ok) res = compute(next, S.avoidNight, null, 24 * 14);
     var nightOff = false;
     // no way to keep the nights free from this step on: the step still starts now, the night rule is dropped
+    if (!res.ok && S.avoidNight && id) {
+      var later = suggestLater(next, id);
+      if (later && confirm(t('cur.later', { day: dayMid(later.at), t: hhmm(later.at) }))) {
+        next = later.done; S.pin = { id: id, at: later.at };
+        res = compute(next, true, null, 24 * 14);
+      }
+    }
     if (!res.ok && S.avoidNight) {
       res = compute(next, false);
       if (!res.ok) res = compute(next, false, null, 24 * 14);
@@ -296,8 +317,8 @@
   // The step picked as the current one starts now. The step before it (and the last step of each block
   // that feeds it) counts as finished a usual duration ago, so the plan is worked out again from the
   // present time and the ready time moves if it has to.
-  function stampBefore(next, id) {
-    var now = Date.now(), steps = currentSteps(), byId = {}, prev = [];
+  function stampBefore(next, id, at) {
+    var now = at || Date.now(), steps = currentSteps(), byId = {}, prev = [];
     S.pin = { id: id, at: now };
     steps.forEach(function (s) { byId[s.id] = s; });
     if (BUILT && BUILT.blocks) {
@@ -323,7 +344,7 @@
     if (BUILT && BUILT.blocks) {
       var back = Flow.restart(BUILT.blocks, S.done, id);
       stampBefore(back, id);
-      applyDone(back);
+      applyDone(back, id);
       return;
     }
     var steps = currentSteps(), idx = -1;
@@ -334,7 +355,7 @@
       if (j < idx) next[k] = S.done[k];
     });
     stampBefore(next, id);
-    applyDone(next);
+    applyDone(next, id);
   }
 
   // make any step the current one: the steps before it count as done
@@ -346,7 +367,7 @@
       if (!r.count) return;
       if (!confirm(t('cur.confirm', { n: r.count }))) return;
       stampBefore(r.done, id);
-      applyDone(r.done);
+      applyDone(r.done, id);
       return;
     }
     var steps = currentSteps(), idx = -1;
@@ -359,7 +380,7 @@
     var next = Object.assign({}, S.done);
     for (var k = ai; k < idx; k++) next[steps[k].id] = Date.now();
     stampBefore(next, id);
-    applyDone(next);
+    applyDone(next, id);
   }
 
   // ---------- recipe import ----------
