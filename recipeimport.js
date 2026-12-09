@@ -26,14 +26,14 @@
   var WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6 };
 
   // ---------- durations ----------
-  var UNIT_MIN = { h: 60, hr: 60, hrs: 60, hour: 60, hours: 60, ora: 60, ore: 60, min: 1, mins: 1, minute: 1, minutes: 1, minuti: 1, minuto: 1 };
-  var U = '(hours?|hrs?|h|ore|ora|minutes?|mins?|min|minuti|minuto)';
+  var UNIT_MIN = { stunde: 60, stunden: 60, std: 60, heure: 60, heures: 60, minuten: 1, h: 60, hr: 60, hrs: 60, hour: 60, hours: 60, ora: 60, ore: 60, min: 1, mins: 1, minute: 1, minutes: 1, minuti: 1, minuto: 1 };
+  var U = '(hours?|hrs?|h|ore|ora|stunden?|std|heures?|minutes?|minuten|mins?|min|minuti|minuto)';
   var RANGE_RE = new RegExp('(\\d+(?:[.,]\\d+)?|½)\\s*(?:-|–|—|to|a|or)\\s*(\\d+(?:[.,]\\d+)?)\\s*' + U + '\\b', 'gi');
   var SINGLE_RE = new RegExp('(\\d+(?:[.,]\\d+)?|½)\\s*' + U + '\\b', 'gi');
 
   // all durations in a line, as [{min, max}] in minutes (a single value has min === max)
   function durations(line, withAt) {
-    var out = [], s = line.replace(/(\d+)\s+(\d)\/(\d)(?=\s*(?:hours?|ore|ora|h|minutes?|minuti|min)\b)/gi, function (m, w, n, d) { return String(+w + n / d).padEnd(m.length); })
+    var out = [], s = line.replace(/(\d+)\s+(\d)\/(\d)/g, function (m, w, n, d) { return String(+w + n / d).padEnd(m.length); })
       .replace(/\b(\d)\/(\d)(?=\s*(?:hours?|ore|ora)\b)/gi, function (m, n, d) { return String(n / d).padEnd(m.length); });
     // words first: "3 ore e mezza", "un'ora e mezza", "un'ora", "mezz'ora", "an hour"
     s = s.replace(/(\d+(?:[.,]\d+)?)\s*(?:ore|ora|hours?|h)\s*(?:e mezza|e mezzo|and a half)/gi, function (m, a) {

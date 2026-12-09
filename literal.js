@@ -10,16 +10,17 @@
 
   var HEAD_ING = /^\s*(ingredienti|ingredients|ingrediënten)\b/i;
   var HEAD_METHOD = /^\s*(preparazione|procedimento|metodo|method|instructions|directions|istruzioni|come si prepara|how to make)\b/i;
-  var TAIL = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|consiglio|consigli|nota\b|note\b|conservazione|if you like|if you prefer|optional|tip\b|tips\b|notes?\b|storage|store\b|storing\b|variations?\b|why (?:the|do|does|is|we)\b|buon appetito)/i;
+  var TAIL = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|consiglio|consigli|nota\b|note\b|conservazione|if you like|if you prefer|optional|tip\b|tips\b|notes?\b|storage|store\b|storing\b|variations?\b|why (?:the|do|does|is|we)\b|buon appetito|serving and storage|serving suggestions|storage and|freezing|make[- ]ahead|to freeze|can be stored)/i;
   var NIGHT = /(tutta la notte|per una notte|overnight|per tutta la notte)/i;
 
   // photo numbers such as " 3 ." or " 12 ," that some recipe sites leave in the text
-  function cleanText(s) {
+  function cleanText(s) { return cleanOnce(cleanOnce(s)); }
+  function cleanOnce(s) {
     s = String(s || '').replace(/omogena(?![a-z])/gi, 'omogenea');
     return String(s || '').replace(/[ \t]+/g, ' ')
-      .replace(/(\S+)\s(\d{1,2})(?=\s*(?:[.,;:!?)]|$))/g, function (m, w) { return /^\(?(step|steps|passo|fase|punto|nota|note|see|vedi)$/i.test(w) ? m : w; })
+      .replace(/(\S+)\s(\d{1,2})(?=\s*(?:[.,;!?)]|:(?!\d)|$))/g, function (m, w) { return /^\(?(step|steps|passo|fase|punto|nota|note|see|vedi|gas|th|thermostat|mark|gaz)$/i.test(w) ? m : w; })
       .replace(/(\S+)\s(\d{1,2})(?=\s+(?:per|a|da)\s+[a-zà-ù]+(?:are|ere|ire|arlo|erlo|irlo|arla|erla|irla|arli|arle|arsi|ersi)(?:[\s.,;:]|$))/gi, function (m, w) { return /^(tra|fra|da|dai|di|circa|a|ogni|dopo|altri|altre)$/i.test(w) ? m : w; })
-      .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé])\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w; })
+      .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé]|fino|in|lo|la|il|aggiungendo|con|si|che)\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a|per|con|ogni|and|or|to)$/i.test(w) ? m : w; })
       .replace(/(\S+)\s(\d{1,2})(?=\s+[a-zàèéìòù]+(?:ate|ete|ite)(?:lo|la|li|le|ne|ci|gli|vi)?[\s.,;:])/gi, function (m, w, n, off, str) {
         var nx = str.slice(off + m.length).trim().split(/[\s.,;:]/)[0].toLowerCase();
         return /^(patate|frittate|crostate|serate|giornate|annate|spatolate|cucchiaiate|forchettate)$/.test(nx) || /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w;
@@ -28,12 +29,19 @@
       .replace(/\s{2,}/g, ' ').trim();
   }
 
+  var SIDE = /(\bbath\b|\blye\b|per la cottura in acqua|for brushing|for dusting|for greasing|for the pan|per spennellare|per ungere|per spolverare|per la teglia|per lo stampo|for sprinkling|for topping|topping|for the glaze|for glazing|\bglaze\b|\bicing\b|frosting|glassa|for serving|per servire|per decorare|for decorating|garnish)/i;
   function tidyIng(l) {
-    l = String(l || '').replace(/\s+/g, ' ').replace(/\*+/g, '').trim();
-    var br = /^\d[\d\/.,\s]*[a-zA-Z]*\s*\((\d+(?:[.,]\d+)?)\s*(g|gr|grammi|ml|kg)\)\s*(.+)$/i.exec(l);
-    if (br) {
-      var parts = br[3].split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
-      return nm + (nt ? ' (' + nt.replace(/[()]/g, '') + ')' : '') + ' ' + br[1] + ' ' + br[2];
+    l = String(l || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').replace(/\*+/g, '').trim();
+    l = l.replace(/\(([^)]*?)[;,\/]\s*(\d+(?:[.,]\d+)?\s*(?:g|ml|gr))\s*\)/i, '($2)').replace(/\((\d+(?:[.,]\d+)?\s*(?:g|ml|gr))\s*[\/;,][^)]*\)/i, '($1)');
+    var br = /\(\s*(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|ml|kg)?\s*(?:to|-|\u2013|or)?\s*(?:(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|ml|kg))?\s*\)/i.exec(l);
+    if (br && (br[2] || br[4])) {
+      var before = l.slice(0, br.index).trim(), after = l.slice(br.index + br[0].length).trim();
+      var unit = (br[4] || br[2]).toLowerCase(), v1 = parseFloat(br[1].replace(',', '.')), v2 = br[3] ? parseFloat(br[3].replace(',', '.')) : null;
+      var w = v2 != null ? Math.round((v1 + v2) / 2 * 10) / 10 : v1;
+      var nameSrc = /^\d/.test(before) || !before ? after : before + (after ? ' ' + after : '');
+      nameSrc = nameSrc.replace(/^(?:of\s+|di\s+|d')/i, '').split(/\s+or\s+(?=\d)/i)[0].replace(/\s+or\s+\d.*$/i, '');
+      var parts = nameSrc.split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
+      if (nm) return nm + (nt ? ' (' + nt.replace(/[()]/g, '') + ')' : '') + ' ' + w + ' ' + unit;
     }
     var m = /^([^\d\s].*?[^\d\s])\s+(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|kg|ml|l|cl|dl|litri|litro)\b\.?\s*(.*)$/i.exec(l);
     if (!m) return l;
@@ -43,17 +51,21 @@
   }
 
   // a line with a quantity but no weight ("1 tuorlo", "un pizzico di sale", "sale q.b.", "1 tablespoon honey")
-  var QTY = '(?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?(?:\\s*(?:to|a|-)\\s*\\d+(?:[.,]\\d+)?)?|\\d+\\/\\d+|un|una|uno|mezzo|mezza|half|a|one|two|three)';
+  var QTY = '(?:\\d+(?:[.,]\\d+)?(?:\\s+(?:and\\s+)?\\d+\\/\\d+)?(?:\\s*(?:to|a|-)\\s*\\d+(?:[.,]\\d+)?)?|\\d+\\/\\d+|un|una|uno|mezzo|mezza|half|a|one|two|three)';
   var UNITW = '(?:pizzico|pizzichi|bustina|bustine|cubetto|cubetti|cucchiaio|cucchiai|cucchiaino|cucchiaini|tazza|tazze|cup|cups|tablespoons?|teaspoons?|tbsp|tsp|stick|sticks|pinch|spicchio|spicchi|rametto|rametti|foglia|foglie|fetta|fette|noce|ciuffo|bicchiere|bicchieri)';
   function looseItem(line) {
     var s = String(line || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim(), qty = '', name = s, m;
     if ((m = /^(.+?)\s*[,(]?\s*(q\.?\s?b\.?|quanto basta|to taste|as needed)\)?\.?$/i.exec(s))) { name = m[1]; qty = m[2]; }
     else if ((m = new RegExp('^(' + QTY + '(?:\\s+' + UNITW + ')?)\\s+(?:(?:di|d\'|of)\\s*)?(.{2,})$', 'i').exec(s))) { qty = m[1]; name = m[2]; }
+    else if ((m = new RegExp('^(.{2,}?)\\s+(' + QTY + '\\s+' + UNITW + ')$', 'i').exec(s))) { name = m[1]; qty = m[2]; }
+    else if ((m = /^(handful|pinch|dash|knob|splash|bunch|pizzico|manciata|ciuffo|noce)\s+(?:of\s+|di\s+)?(.{2,})$/i.exec(s))) { qty = m[1]; name = m[2]; }
+    else if (!/\d/.test(s) && !/:\s*$/.test(s) && s.length <= 50 && !/^(for the|for a|per la|per il|per i|pour|f\u00fcr|ingredients?)\b/i.test(s)) { qty = ''; name = s; }
     else return null;
     var parts = name.split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
     if (!nm || /^\d/.test(nm)) return null;
     nm = nm.charAt(0).toUpperCase() + nm.slice(1) + (nt ? ' (' + nt.replace(/[()]/g, '') + ')' : '');
-    return { name: { en: nm, it: nm }, type: 'other', qty: { en: qty, it: qty } };
+    if (!qty) qty = 'as written';
+    return { name: { en: nm, it: nm }, type: 'other', qty: { en: qty, it: qty === 'as written' ? 'come scritto' : qty } };
   }
 
   // lines that continue the sentence of the line before (a page cut in the middle of a step)
@@ -79,6 +91,7 @@
   function imperative(w) {
     var low = w.toLowerCase().replace(/[.,;:!?]+$/, '');
     if (IRREG[low]) return IRREG[low];
+    if (/(rete|tevi)$/.test(low) || /^(potete|dovete|volete|sapete|avete|siete)$/.test(low)) return null;
     if (Object.prototype.hasOwnProperty.call(WE, low)) return WE[low];
     if (/iamo$/.test(low) && low.length > 6) {
       var root = low.slice(0, -4), v2 = /(c|g|sc)$/.test(root) ? root + 'ia' : root + 'a';
@@ -118,11 +131,22 @@
     return null;
   }
   var EN_VERBS = /^(mix|combine|add|stir|knead|let|cover|shape|divide|preheat|bake|cool|fold|rest|spray|score|place|transfer|weigh|whisk|pour|put|turn|cut|form|roll|stretch|dissolve|beat|cream|sift|heat|warm|remove|take|brush|sprinkle|dust|flatten|press|set|allow|prepare|make|combine|drain|chill|refrigerate|proof|slice|line|grease|oil|punch|deflate|measure|transfer|lift|invert|serve|dip|top|whip|blend|incorporate|rub|work|start|begin|leave|keep|repeat|check|slash|shape|dock|boil|simmer|fry|cook|toast)$/i;
-  var CONNECT = /\s+(e|ed|and|or|then|to|the|a|an|of|with|until|di|del|dello|della|dei|degli|delle|il|lo|la|che|con|per|in|nel|nello|al|allo|un|una|quando|se|when|if)$/i;
-  function isEnglish(text) {
+  var CONNECT = /\s+(e|ed|and|or|then|to|the|a|an|of|with|until|di|del|dello|della|dei|degli|delle|il|lo|la|che|con|per|in|nel|nello|al|allo|un|una|quando|se|when|if|on|onto|into|out|up|at|from|by|over|under|lightly|slightly|gently|well|about|each|every|sia|ben|piu|molto|bene|ancora|gia|non|ogni|ciascun\w*|prima|dopo|so|that|it|its|dans|un|une|des|les|le|du|de|et|ou|avec|pour|und|der|die|das|mit|den|dem|zu|ein|eine|fur|oder|bis|auf|your|whole|all|some|any|two|three|four|one|large|small|lower|upper|middle|\d[\d\-\u2013\/.,"\u201d']*|\w+['\u2019]s)$/i;
+  function langOf(text) {
     var w = ' ' + norm(text).replace(/[^a-z]+/g, ' ') + ' ';
     function n(list) { return list.reduce(function (c, x) { return c + (w.split(' ' + x + ' ').length - 1); }, 0); }
-    return n(['the', 'and', 'with', 'until', 'for', 'into', 'your', 'then', 'about', 'minutes', 'of', 'to']) > n(['il', 'la', 'lo', 'con', 'per', 'una', 'del', 'della', 'poi', 'nel', 'che', 'fino', 'quando', 'di', 'e']);
+    var sc = { en: n(['the', 'and', 'with', 'until', 'for', 'into', 'your', 'then', 'about', 'minutes', 'of', 'to']), it: n(['il', 'la', 'lo', 'con', 'per', 'una', 'del', 'della', 'poi', 'nel', 'che', 'fino', 'quando', 'di', 'e']) + 0.5,
+      fr: n(['le', 'les', 'des', 'et', 'dans', 'une', 'pour', 'avec', 'pendant', 'du', 'au', 'ajouter']), de: n(['und', 'der', 'die', 'das', 'mit', 'den', 'dem', 'zu', 'ein', 'eine', 'fur', 'bis', 'auf', 'im', 'ca']) };
+    var best = 'it';
+    Object.keys(sc).forEach(function (k) { if (sc[k] > sc[best]) best = k; });
+    return best;
+  }
+  function isEnglish(text) { return langOf(text) === 'en'; }
+  function genericTitle(text) {
+    var first = (text.split(/(?<=[.!?])\s/)[0] || text).replace(/\d[\d:.,\/]*/g, ' ').replace(/\s+/g, ' ').trim();
+    first = first.split(/(,|;|:|\()/)[0];
+    var t2 = trimTitle(first, 5);
+    return t2 ? t2.charAt(0).toUpperCase() + t2.slice(1) : first;
   }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function trimTitle(s, n) {
@@ -133,9 +157,9 @@
   function stepNameEn(text) {
     var sents = text.split(/(?<=[.!?;])\s/), first = (sents[0] || text).replace(/[.!?]+$/, '');
     var ws = [], at = -1;
-    for (var si = 0; si < sents.length && si < 3 && at < 0; si++) {
+    for (var si = 0; si < sents.length && si < 5 && at < 0; si++) {
       ws = sents[si].replace(/[.!?]+$/, '').split(/\s+/);
-      for (var i = 0; i < ws.length && i < 7; i++) if (!/^(weigh|measure)$/i.test(ws[i]) && EN_VERBS.test(ws[i].replace(/[^A-Za-z]/g, ''))) { at = i; break; }
+      for (var i = 0; i < ws.length && i < 8; i++) if (!/^(weigh|measure)$/i.test(ws[i]) && EN_VERBS.test(ws[i].replace(/[^A-Za-z]/g, ''))) { at = i; break; }
     }
     if (at >= 0) {
       var rest = ws.slice(at).join(' '), cut = rest.search(/(,|;|:|\(| then | until | for | so | to | while | when |, )/i);
@@ -161,7 +185,9 @@
     return null;
   }
   function stepName(text) {
-    if (isEnglish(text)) return stepNameEn(text);
+    var lg0 = langOf(text);
+    if (lg0 === 'en') return stepNameEn(text);
+    if (lg0 !== 'it') return genericTitle(text);
     var first = (text.split(/(?<=[.!?])\s/)[0] || text).replace(/[.!?]+$/, '');
     var ord = /(?:^|[^a-zà-ù])(primo|secondo|terzo) impasto(?![a-zà-ù])/i.exec(first);
     if (ord) return ord[1].charAt(0).toUpperCase() + ord[1].slice(1).toLowerCase() + ' impasto';
@@ -191,12 +217,20 @@
     return w.length > 7 ? w.slice(0, 7).join(' ') : phrase;
   }
 
-  var WORKING = /(basteranno|bastano|bastera|ci vorranno|ci vogliono|serviranno|occorreranno|it will take|takes about)\s*(circa |about )?$/i;
+  var HANDS = /\b(knead|kneading|mix|mixing|stir|stirring|whisk|whisking|beat|beating|blend|blending|boil|boiling|simmer|simmering|impast(?:a|ate|iamo|are|ando)|lavor(?:a|ate|are|ando|iamo)|mescol|frull|sbatt|mont(?:a|are|ate|iamo|ando)|bolli|knet|r\u00fchr|m\u00e9lang|p\u00e9trir|fouett)/i;
+  var RESTV = /\b(let|rest|rise|rising|proof|chill|refrigerat|lascia|riposa|lievit|attend|aspett|gehen lassen|ruhen|ziehen|repos|laisser)/i;
+  var WORKING = /(da almeno|da circa|rinfrescat\w* da|since|for the past|basteranno|bastano|bastera|ci vorranno|ci vogliono|serviranno|occorreranno|it will take|takes about)\s*(circa |about )?$/i;
   // minutes of waiting written in a step: [min, target, max]
   function waitOf(text) {
     var ds = (RI.durations(text, true) || []).filter(function (d) {
-      return !WORKING.test(text.slice(Math.max(0, d.at - 26), d.at));
-    }), night = NIGHT.test(text);
+      var pre = text.slice(0, d.at), sent = pre.slice(Math.max(pre.lastIndexOf('.'), pre.lastIndexOf('!'), pre.lastIndexOf('?')) + 1);
+      if (WORKING.test(text.slice(Math.max(0, d.at - 26), d.at))) return false;
+      if (HANDS.test(sent) && !RESTV.test(sent)) return false;
+      if (/(total of|in total|insgesamt|au total|every|each|ogni|toutes les|alle|check|from around|starting at|alternatively|o anche|or even|oppure|or up to|up to|fino a)\s*(about |around |circa |ca\. )?$/i.test(text.slice(Math.max(0, d.at - 24), d.at))) return false;
+      if (/intervals?|increments?|each side|per side|per lato|(?:minutes?|mins?)\s+into the/i.test(text.slice(d.at, d.at + 34))) return false;
+      return true;
+    }), night = false;
+    night = text.split(/(?<=[.!?])\s+/).some(function (sn) { return NIGHT.test(sn) && !/(^|[(\s])(or|if|se|oppure|alternatively)\s/i.test(sn.slice(0, 14)); }) && !ds.some(function (d) { return d.min >= 360; });
     var sure = ds.filter(function (d) {
       var pre = text.slice(0, d.at), sent = pre.slice(Math.max(pre.lastIndexOf('.'), pre.lastIndexOf('!'), pre.lastIndexOf('?')) + 1);
       return !/(^|\s)(se|if|nel caso|altrimenti|otherwise)\s/i.test(sent);
@@ -204,7 +238,7 @@
     if (sure.length) ds = sure;
     // "after 20 minutes take out the small ones" or "after the 30 minutes" is a moment, not another wait
     if (ds.length > 1 || (ds.length && night)) {
-      var kept = ds.filter(function (d) { return !/(dopo|after|trascors\w*|già|already)\s*(i |le |circa |the )?$/i.test(text.slice(Math.max(0, d.at - 16), d.at)); });
+      var kept = ds.filter(function (d) { return !/(dopo|after|trascors\w*|già|already|only|at|turn(?:ing)?(?: it)?(?: at)?|halfway)\s*(i |le |circa |the )?$/i.test(text.slice(Math.max(0, d.at - 16), d.at)); });
       if (kept.length || night) ds = kept;
     }
     if (!ds.length && !night) return { min: 5, target: 10, max: 20, written: false };
@@ -291,6 +325,7 @@
         if (!left.length) return;
         if (x.it.g == null || !anyWritten) {
           at = left.filter(function (i) { return acts(texts[i], x.st); })[0];
+          if (at == null && x.it.g == null) { var sh = names.filter(function (i) { return acts(texts[i], x.st); })[0]; if (sh != null) { steps[sh].items.push(x.it); done.push(x); return; } }
         } else if (done.some(function (d) { return d.it.g === x.it.g; })) at = left[0];
         else at = left[left.length - 1];
         if (at != null) { claimed[at] = true; steps[at].items.push(x.it); done.push(x); }
@@ -342,6 +377,7 @@
         var cutAt = sentence.search(CUT), head = cutAt >= 0 ? sentence.slice(0, cutAt) : sentence;
         var frac = HALF.test(head) ? 'half' : REST.test(head) ? 'rest' : null;
         if (frac === 'half' && /(divid|tagli|taglia|cut\b|split|slice|in half|into halves|in due)/.test(head)) frac = null;
+        if (frac && (/(piu|meno|more|less)\s+(della|del|than|di)?\s*(la\s+)?(meta|half)/.test(head) || /\d\s*(cm|mm|ore|ora|h|minuti|kg|g|l|hours?)\s+e\s+mezz[oa]/.test(head) || /(each|every|ogni|per)\s+(half|meta)|(half|meta)\s+(of\s+)?(the\s+|il\s+|l'|la\s+|dell'|del\s+|della\s+)?(dough|impasto|loaf|pane|batter|panetto)/.test(head))) frac = null;
         if (frac && /(restant\w*|rimanent\w*|remaining|meta|half)\s+(del |of the )?(minut|ore\b|min\b|tempo|time|giorn|volt|cottura)/.test(head)) frac = null;
         var mm = MIX.exec(head), noun = mm ? mm[1] : null, mix = null;
         for (var i = mixes.length - 1; i >= 0 && noun; i--) if (mixes[i].noun === noun) { mix = mixes[i]; break; }
@@ -421,9 +457,13 @@
       name = name || sec.name; ingLines = sec.ing; stepLines = sec.steps;
     }
     stepLines = mergeLines((stepLines || []).map(function (l) { return String(l).replace(/^\s*(?:\d+[.)]|[-•*])\s+/, ''); }).map(cleanText).filter(Boolean));
+    stepLines = stepLines.filter(function (l) { return !(/:\s*$/.test(l) && l.length <= 60 && !/\d/.test(l)); });
     var dropped = [], kept = [];
     for (var i = 0; i < stepLines.length; i++) {
       if (TAIL.test(stepLines[i])) { dropped = stepLines.slice(i); break; }
+      var ssl = stepLines[i].split(/(?<=[.!?])\s+/), sk = -1;
+      for (var q = 1; q < ssl.length && sk < 0; q++) if (/^(store|storage|leftovers?|keep (?:in|for|them)|refrigerate (?:leftover|any))/i.test(ssl[q])) sk = q;
+      if (sk > 0) { kept.push(ssl.slice(0, sk).join(' ')); dropped = [ssl.slice(sk).join(' ')].concat(stepLines.slice(i + 1)); break; }
       kept.push(stepLines[i]);
     }
     ingLines = (ingLines || []).map(tidyIng);
@@ -435,8 +475,10 @@
       var one = RI.parseText('Ingredienti\n' + line), x = one.recipe && one.recipe.ingredients && one.recipe.ingredients[0];
       (one.warnings || []).forEach(function (w) { if (w.code === 'unit-not-converted') parsed.warnings.push(w); });
       if (!x) { var li = looseItem(line); if (li) items.push(li); return; }
-      var o = { name: T(x.name), type: x.type || 'other' };
-      if (x.g > 0) o.g = x.g;
+      var o = { name: T(x.name.replace(/^(de la |de l'|de l\u2019|de |d'|d\u2019|du |des |of )/i, '').replace(/^./, function (c) { return c.toUpperCase(); })), type: x.type || 'other' };
+      if (!(x.g > 0)) { var lz = looseItem(line); if (lz) { items.push(lz); return; } }
+      if (x.g > 0 && SIDE.test(line)) o.qty = { en: x.g + ' g', it: x.g + ' g' };
+      else if (x.g > 0) o.g = x.g;
       else {
         var left = line.slice(String(x.name).length).replace(/^[\s:,-]+/, '').trim() || line.replace(/^\D*?(\d.*)$/, '$1').trim();
         if (/^\d+$/.test(left)) o.qty = { en: left + ' pc', it: left + ' pz' };
@@ -486,6 +528,9 @@
     // a long wait is part of the title: "Impasta e lascia lievitare"
     steps.forEach(function (s) {
       var tx = norm(s.text);
+      if (langOf(s.text) !== 'it' && !isEnglish(s.text)) return;
+      var lastTimed = s.text.split(/(?<=[.!?])\s+/).filter(function (sn) { return (RI.durations(sn) || []).length; }).pop() || '';
+      if (s.written && /(inforn|cottura|\bbake\b|\bbaking\b|cuoc)/.test(norm(lastTimed)) && !/(cuoc|bake|inforn)/.test(norm(s.name))) { s.name += isEnglish(s.text) ? ' and bake' : ' e cuoci'; return; }
       if (!s.written || s.target < 60 || /lievit|riposa|raffredd|cuoc|inforn|notte|rise|restb|bake|proof/.test(norm(s.name))) return;
       if (/inforn|cottura/.test(tx)) return;
       if (isEnglish(s.text)) {
@@ -495,18 +540,25 @@
       else if (/riposar|riposo/.test(tx)) s.name += ' e lascia riposare';
     });
     steps.forEach(function (s) { s.name = s.name.replace(/\s+/g, ' ').trim(); });
-    var tail = dropped.map(function (l) { return { text: l }; });
+    var BOX = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|if you like|if you prefer|optional|to make your own|you can make your own)/i;
+    var tail = dropped.length && BOX.test(dropped[0]) ? dropped.map(function (l) { return { text: l }; }) : [];
     assignItems(items, steps.concat(tail));
     var taken = [];
     steps.concat(tail).forEach(function (s2) { (s2.items || []).forEach(function (it) { taken.push(it); }); });
     var general = steps.filter(function (s2) { return /(all (?:of )?the ingredients|all ingredients|tutti gli ingredienti|gli ingredienti)/.test(norm(s2.text)); })[0];
+    items.forEach(function (it) {
+      if (taken.indexOf(it) >= 0) return;
+      var st = stems(it.name.en);
+      var named = steps.filter(function (s2) { var tx = norm(s2.text); return st.length && st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); })[0];
+      if (named && !general) { named.items.push(it); taken.push(it); }
+    });
     if (general) items.forEach(function (it) { if (taken.indexOf(it) < 0) general.items.push(it); });
     var optional = [];
     tail.forEach(function (t2) { (t2.items || []).forEach(function (it) { optional.push(it); }); });
     // a raw material of another ingredient that only the optional part works on (mandarins for the mandarin paste)
     items.forEach(function (it) {
       var st = stems(it.name.en);
-      if (!st.length || optional.indexOf(it) >= 0) return;
+      if (!st.length || optional.indexOf(it) >= 0 || /^(flour|water|starter|yeast|salt)$/.test(it.type || '')) return;
       var raw = items.some(function (o) { var so = stems(o.name.en); return o !== it && so.length > st.length && st.every(function (w) { return so.indexOf(w) >= 0; }); });
       var named = tail.some(function (t2) { var tx = norm(t2.text); return st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); });
       if (raw && named) optional.push(it);
@@ -520,13 +572,20 @@
   // the edited result, as a recipe made of blocks
   function toStaged(draft) {
     var T = function (s) { return { en: s, it: s }; };
+    function wmark(str) {
+      return str.replace(/(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, n, off, full) {
+        var v = parseFloat(n.replace(',', '.')), near = full.slice(off + m.length, off + m.length + 30);
+        var ok = (draft.items || []).some(function (i) { return i.g && Math.abs(i.g - v) <= Math.max(1, i.g * 0.02); }) || /(impasto|dough|each|ciascun|cadauno|pezzo|piece)/i.test(near);
+        return ok ? '{w:' + n.replace(',', '.') + '}' : m;
+      });
+    }
     function inline(s) {
       var notes = (s.notes || []).filter(function (n) { return n.sent != null && n.parts && n.parts.length; });
-      if (!notes.length) { var o1 = T(s.text.replace(/(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, n) { return '{w:' + n.replace(',', '.') + '}'; })); return o1; }
+      if (!notes.length) return T(wmark(s.text));
       var out = {};
       ['en', 'it'].forEach(function (lg) {
         var bits = String(s.text).split(/([.;\n])/).map(function (b) {
-          return b.replace(/(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, n) { return '{w:' + n.replace(',', '.') + '}'; });
+          return wmark(b);
         });
         notes.forEach(function (n) {
           var at = n.sent * 2;

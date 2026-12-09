@@ -12,7 +12,7 @@ const sample = {
   name: 'Brioche',
   ingredients: ['Farina 500 g', 'Acqua 250 g', 'Burro 100 g', 'Sale 10 g'],
   steps: [
-    'Impastate farina e acqua 1 , per 10 minuti 2 .',
+    'Mescolate farina e acqua 1 , poi lasciate riposare 10 minuti 2 .',
     'Lasciate lievitare per circa 12 ore a 26° 3 ,',
     'e poi trasferite sul piano.',
     'Trascorsi i 30 minuti formate e lasciate lievitare 6-8 ore.',
@@ -31,7 +31,7 @@ test('one step per written step, a line that goes on is joined, the optional tai
 });
 test('photo numbers are removed, quantities are not', () => {
   const d = Literal.build(sample);
-  assert.strictEqual(d.steps[0].text, 'Impastate farina e acqua, per 10 minuti.');
+  assert.strictEqual(d.steps[0].text, 'Mescolate farina e acqua, poi lasciate riposare 10 minuti.');
   assert.ok(/1050 g/.test(Literal.cleanText('prelevate 1050 g di impasto 1 .')));
 });
 test('waits come from the written times', () => {
@@ -53,7 +53,7 @@ test('a fixed temperature in the text fixes the step', () => {
   assert.strictEqual(d.steps[0].fixed, false);
 });
 test('text with Ingredienti and Preparazione headings is read', () => {
-  const d = Literal.build({ text: 'Pane\nIngredienti\nFarina 500 g\nAcqua 350 g\nPreparazione\n1. Impastate per 10 minuti.\n2. Lasciate lievitare 2 ore.' });
+  const d = Literal.build({ text: 'Pane\nIngredienti\nFarina 500 g\nAcqua 350 g\nPreparazione\n1. Mescolate e lasciate riposare 10 minuti.\n2. Lasciate lievitare 2 ore.' });
   assert.strictEqual(d.name, 'Pane');
   assert.strictEqual(d.items.length, 2);
   assert.strictEqual(d.steps.length, 2);
@@ -162,6 +162,18 @@ test('other ingredient forms and wording: bracket weights, no-weight lines, Engl
   assert.strictEqual(z.steps[0].max, 40);
   assert.strictEqual(z.steps[1].target > 20, true);
   assert.ok(z.steps[1].text.indexOf('pronta') >= 0);
+});
+
+test('round 2: weight ranges, kneading is not a wait, tips are not an optional box, odd lines kept', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['7/8 to 1 1/8 cups (198g to 255g) lukewarm water*', '6 1/4 cups (750g) King Arthur Unbleached All-Purpose Flour', '1 tablespoon (9g) malt powder or 1 tablespoon (14g) brown sugar', '1 cup (113g) diced pecans or walnuts, toasted', '1 tsp baking powder', 'handful dried chips for decoration', 'Bicarbonato 1 pizzico', 'sel fin'], steps: [
+    'Knead for about 10 minutes. Cover and let rise for 1 1/2 to 2 hours.', 'Bake for 20 to 25 minutes, turning them over about 15 minutes into the baking time.',
+    'Would it be better to use bread flour? Yes, you can.'] });
+  const nm = d.items.map(i => i.name.it + ' ' + (i.g || i.qty.it));
+  assert.deepStrictEqual(nm, ['Lukewarm water 226.5', 'King Arthur Unbleached All-Purpose Flour 750', 'malt powder 9'.replace(/^m/, 'M'), 'Diced pecans or walnuts (toasted) 113', 'Baking powder 1 tsp', 'Dried chips for decoration handful'.replace(/^.*$/, 'Dried chips for decoration handful'), 'Bicarbonato 1 pizzico', 'Sel fin come scritto']);
+  assert.strictEqual(d.steps[0].min, 90);
+  assert.strictEqual(d.steps[0].max, 120);
+  assert.strictEqual(d.steps[1].target, 23);
+  assert.deepStrictEqual(d.optional, []);
 });
 
 console.log(passed + ' test passati');
