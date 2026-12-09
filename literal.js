@@ -15,6 +15,7 @@
 
   // photo numbers such as " 3 ." or " 12 ," that some recipe sites leave in the text
   function cleanText(s) {
+    s = String(s || '').replace(/omogena(?![a-z])/gi, 'omogenea');
     return String(s || '').replace(/[ \t]+/g, ' ')
       .replace(/\s\d{1,2}(?=\s*(?:[.,;:!?)]|$))/g, '')
       .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé])\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w; })

@@ -76,12 +76,16 @@
   function gramsText(st) {
     return (st.grammi || []).map(itemLabel).join(' · ');
   }
-  function needList(st) {
-    var out = (st.grammi || []).map(itemLabel);
+  function noteLines(st) {
+    var out = [];
     (st.note || []).forEach(function (n) {
       var list = (n.parts || []).map(itemLabel).join(' · ');
       if (list) out.push(t(n.what ? (n.type === 'half' ? 'lit.noteHalfOf' : 'lit.noteRestOf') : (n.type === 'half' ? 'lit.noteHalf' : 'lit.noteRest'), { what: n.what ? L(n.what) : '', list: list }));
     });
+    return out;
+  }
+  function needList(st) {
+    var out = (st.grammi || []).map(itemLabel).concat(noteLines(st));
     if (st.id === waterStepId()) out.push(t('step.water', { c: waterC().c }));
     return out;
   }
@@ -604,9 +608,19 @@
 
   // ---------- follow the recipe as written ----------
   var LIT = null;
+  // the app speaks the language of the recipe it was given
+  function guessLang(tx) {
+    var w = ' ' + String(tx).toLowerCase().replace(/[^a-zàèéìòù]+/g, ' ') + ' ';
+    function n(list) { return list.reduce(function (c, x) { return c + (w.split(' ' + x + ' ').length - 1); }, 0); }
+    var it = n(['di', 'il', 'la', 'con', 'per', 'una', 'del', 'della', 'che', 'in', 'poi', 'lasciate', 'unite', 'aggiungete', 'mescolate']);
+    var en = n(['the', 'and', 'with', 'for', 'of', 'until', 'then', 'add', 'mix', 'let', 'to']);
+    return it > en * 1.3 ? 'it' : en > it * 1.3 ? 'en' : null;
+  }
   function openLit(input) {
     var d = Literal.build(input);
     if (!d.steps.length || !d.items.length) return false;
+    var lg = guessLang((input.text || '') + ' ' + (input.steps || []).join(' '));
+    if (lg && lg !== S.lang) { S.lang = lg; I18n.set(lg); save(); applyLang(); }
     LIT = d; show('lit');
     return true;
   }
@@ -1097,7 +1111,9 @@
     btn.appendChild(txt('span', '', t('now.howto')));
     btn.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>');
     var body = how.appendChild(el_('div', 'howbody')); body.hidden = !HOW_OPEN[s.id];
-    body.appendChild(txt('p', '', L(s.istruzioni))); if (L(s.segnale)) body.appendChild(txt('p', 'signal', L(s.segnale)));
+    body.appendChild(txt('p', '', L(s.istruzioni)));
+    noteLines(s).forEach(function (x) { body.appendChild(txt('p', 'signal', x)); });
+    if (L(s.segnale)) body.appendChild(txt('p', 'signal', L(s.segnale)));
     btn.addEventListener('click', function () { body.hidden = !body.hidden; HOW_OPEN[s.id] = !body.hidden; });
   }
   function el_(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
