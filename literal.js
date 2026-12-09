@@ -18,6 +18,10 @@
     return String(s || '').replace(/[ \t]+/g, ' ')
       .replace(/\s\d{1,2}(?=\s*(?:[.,;:!?)]|$))/g, '')
       .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé])\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w; })
+      .replace(/(\S+)\s(\d{1,2})(?=\s+[a-zàèéìòù]+(?:ate|ete|ite)(?:lo|la|li|le|ne|ci|gli|vi)?[\s.,;:])/gi, function (m, w, n, off, str) {
+        var nx = str.slice(off + m.length).trim().split(/[\s.,;:]/)[0].toLowerCase();
+        return /^(patate|frittate|crostate|serate|giornate|annate|spatolate|cucchiaiate|forchettate)$/.test(nx) || /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w;
+      })
       .replace(/\s+([.,;:!?])/g, '$1')
       .replace(/\s{2,}/g, ' ').trim();
   }
@@ -146,27 +150,53 @@
   function assignItems(items, steps) {
     var texts = steps.map(function (s) { return norm(s.text); });
     steps.forEach(function (s) { s.items = []; });
-    var seen = {};
     function written(tx, st) {   // weights written in the text right before the ingredient name
       var out = [], re = new RegExp('(\\d+(?:[.,]\\d+)?)\\s*(?:g|gr|grammi)\\s*(?:di |d\'|del |della |dei )?(?:[a-z]+ ){0,2}(?:' + st.join('|') + ')', 'g'), m;
       while ((m = re.exec(tx))) out.push(parseFloat(m[1].replace(',', '.')));
       return out;
     }
+    function acts(tx, st) {   // an action ("add", "mix") and the ingredient in the same sentence, the action first
+      var sentences = tx.split(/[.;]/);
+      return sentences.some(function (s) {
+        var m = ACTION.exec(s);
+        return m && st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(s.slice(m.index)); });
+      });
+    }
+    function naming(st) {   // the steps that name the ingredient, in order
+      var out = [];
+      texts.forEach(function (tx, i) { if (st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); })) out.push(i); });
+      return out;
+    }
+    var groups = {};
     items.forEach(function (it) {
       var st = stems(it.name.en);
       if (!st.length) return;
-      var key = st.join(','), best = -1, bestScore = 0, anyWritten = false;
-      texts.forEach(function (tx) { if (written(tx, st).length) anyWritten = true; });
-      texts.forEach(function (tx, i) {
-        if (seen[key + '#' + i]) return;
-        var named = st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); });
-        if (!named) return;
-        var score = 0;
-        if (it.g != null && written(tx, st).some(function (n) { return Math.abs(n - it.g) <= Math.max(1, it.g * 0.1); })) score = 4;
-        else if (!anyWritten && ACTION.test(tx)) score = 1;
-        if (score > bestScore) { best = i; bestScore = score; }
+      var key = st.join(',');
+      (groups[key] = groups[key] || []).push({ it: it, st: st });
+    });
+    Object.keys(groups).forEach(function (key) {
+      var list = groups[key], names = naming(list[0].st), claimed = {}, done = [];
+      var anyWritten = names.some(function (i) { return written(texts[i], list[0].st).length > 0; });
+      // 1. the step that writes this weight next to the name (a few percent off is fine)
+      list.forEach(function (x) {
+        if (x.it.g == null) return;
+        var at = names.filter(function (i) {
+          return !claimed[i] && written(texts[i], x.st).some(function (n) { return Math.abs(n - x.it.g) <= Math.max(1, x.it.g * 0.1); });
+        })[0];
+        if (at != null) { claimed[at] = true; steps[at].items.push(x.it); done.push(x); }
       });
-      if (best >= 0) { seen[key + '#' + best] = true; steps[best].items.push(it); }
+      // 2. the others: the recipe never writes the weight (a step that names it with an action gets it), or it is
+      // written a second time (same weight as one placed already: the earliest step left; another weight: the last)
+      list.forEach(function (x) {
+        if (done.indexOf(x) >= 0) return;
+        var left = names.filter(function (i) { return !claimed[i]; }), at = null;
+        if (!left.length) return;
+        if (x.it.g == null || !anyWritten) {
+          at = left.filter(function (i) { return acts(texts[i], x.st); })[0];
+        } else if (done.some(function (d) { return d.it.g === x.it.g; })) at = left[0];
+        else at = left[left.length - 1];
+        if (at != null) { claimed[at] = true; steps[at].items.push(x.it); done.push(x); }
+      });
     });
   }
 

@@ -99,4 +99,13 @@ test('a step with no written wait joins the next one', () => {
   assert.strictEqual(d.steps[0].name, 'Versa gli ingredienti e lascia lievitare');
 });
 
+test('a photo number before a verb is removed, one written twice goes to two steps', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['Farina 300 g', 'Tuorli 50 g', 'Tuorli 50 g'], steps: [
+    'Mescolate la farina fino a consistenza 7 aggiungete la meta dei tuorli.',
+    'Lasciate riposare 1 ora.',
+    'Unite 50 g di tuorli e impastate 10 minuti.'] });
+  assert.ok(!/consistenza 7/.test(d.steps[0].text));
+  assert.strictEqual(d.steps.reduce((a, s) => a + s.items.filter(i => i.name.en === 'Tuorli').length, 0), 2);
+});
+
 console.log(passed + ' test passati');

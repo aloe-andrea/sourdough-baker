@@ -1068,6 +1068,7 @@
     return r;
   }
 
+  var HOW_OPEN = {};   // which steps have their instructions open: the screen is redrawn from time to time
   function fillSlide(el, s, i, n, active) {
     el.innerHTML = '';
     var tm = stepTimes(s, active);
@@ -1091,9 +1092,9 @@
     var btn = how.appendChild(el_('button', 'row')); btn.type = 'button';
     btn.appendChild(txt('span', '', t('now.howto')));
     btn.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>');
-    var body = how.appendChild(el_('div', 'howbody')); body.hidden = true;
-    body.appendChild(txt('p', '', L(s.istruzioni))); body.appendChild(txt('p', 'signal', L(s.segnale)));
-    btn.addEventListener('click', function () { body.hidden = !body.hidden; });
+    var body = how.appendChild(el_('div', 'howbody')); body.hidden = !HOW_OPEN[s.id];
+    body.appendChild(txt('p', '', L(s.istruzioni))); if (L(s.segnale)) body.appendChild(txt('p', 'signal', L(s.segnale)));
+    btn.addEventListener('click', function () { body.hidden = !body.hidden; HOW_OPEN[s.id] = !body.hidden; });
   }
   function el_(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
