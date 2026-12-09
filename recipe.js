@@ -335,7 +335,10 @@
     }
     function fmt(text) {
       var o = {};
-      Object.keys(text || {}).forEach(function (l) { o[l] = String(text[l]).replace(/\{g:(\d+)\}/g, function (m, n) { return Calc.formatG(Math.round(+n * scale)); }); });
+      Object.keys(text || {}).forEach(function (l) { o[l] = String(text[l]).replace(/\{w:(\d+(?:\.\d+)?)\}/g, function (m, n) {
+          var was = Calc.formatG(+n), now = Calc.formatG(Math.round(+n * scale));
+          return was === now ? was : was + ' (= ' + now + ')';
+        }).replace(/\{g:(\d+)\}/g, function (m, n) { return Calc.formatG(Math.round(+n * scale)); }); });
       return o;
     }
     var steps = [];

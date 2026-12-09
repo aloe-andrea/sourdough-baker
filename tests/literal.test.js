@@ -71,7 +71,7 @@ test('the result is a valid recipe made of one block, with the written words', (
 test('step titles say what to do', () => {
   const name = s => Literal.build({ name: 'X', ingredients: ['Farina 100 g'], steps: [s] }).steps[0].name;
   assert.strictEqual(name('Mescolate con una frusta fino a far sciogliere lo zucchero.'), 'Mescola gli ingredienti');
-  assert.strictEqual(name('Per preparare il panettone iniziate a realizzare il primo impasto.'), 'Mescola gli ingredienti');
+  assert.strictEqual(name('Per preparare il panettone iniziate a realizzare il primo impasto.'), 'Primo impasto');
   assert.strictEqual(name('Coprite con un canovaccio e lasciate riposare 20 minuti.'), "Copri l'impasto");
   assert.strictEqual(name('Date una forma sferica, trasferitelo in una ciotola.'), "Forma l'impasto");
   assert.strictEqual(name('Mix the flour and water until smooth.'), 'Mix the flour and water until smooth');
@@ -120,6 +120,16 @@ test('half of an ingredient and the rest get exact quantities, also for a mixtur
   assert.ok(all.indexOf('half:Burro 40,Tuorli 20') >= 0, JSON.stringify(notes));
   assert.ok(all.indexOf('rest:Burro 40,Tuorli 20') >= 0, JSON.stringify(notes));
   assert.strictEqual(all.length, 4, 'time words are not ingredients: ' + JSON.stringify(notes));
+});
+
+test('working time is not a wait, the optional box keeps its ingredients out of the totals, weights in the text get the scaled weight', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['Farina 250 g', 'Zucchero 100 g', 'Mandarini 250 g', 'Pasta di mandarini 30 g', 'Zucchero 125 g'], steps: [
+    'Mescolate 250 g di farina con lo zucchero.', 'Basteranno circa 5 minuti e non appena l impasto e liscio unite la pasta di mandarini.', 'Lasciate lievitare 2 ore.',
+    'Se volete potete preparare la pasta in casa. Lavate i mandarini e unite 125 g di zucchero.'] });
+  assert.strictEqual(d.steps.length, 1, JSON.stringify(d.steps.map(s => s.name)));
+  assert.deepStrictEqual(d.optional.map(i => i.name.en).sort(), ['Mandarini', 'Zucchero']);
+  assert.strictEqual(d.items.length, 3);
+  assert.ok(Literal.toStaged(d).blocks[0].steps[0].instructions.it.indexOf('{w:250}') >= 0);
 });
 
 console.log(passed + ' test passati');

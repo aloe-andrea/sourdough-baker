@@ -78,6 +78,8 @@
   }
   function stepName(text) {
     var first = (text.split(/(?<=[.!?])\s/)[0] || text).replace(/[.!?]+$/, '');
+    var ord = /(?:^|[^a-zà-ù])(primo|secondo|terzo) impasto(?![a-zà-ù])/i.exec(first);
+    if (ord) return ord[1].charAt(0).toUpperCase() + ord[1].slice(1).toLowerCase() + ' impasto';
     var ws = first.split(/\s+/), at = -1, verb = null;
     for (var i = 0; i < ws.length && i < 14; i++) {
       var v = imperative(ws[i]);
@@ -102,9 +104,12 @@
     return w.length > 7 ? w.slice(0, 7).join(' ') : phrase;
   }
 
+  var WORKING = /(basteranno|bastano|bastera|ci vorranno|ci vogliono|serviranno|occorreranno|it will take|takes about)\s*(circa |about )?$/i;
   // minutes of waiting written in a step: [min, target, max]
   function waitOf(text) {
-    var ds = RI.durations(text, true) || [], night = NIGHT.test(text);
+    var ds = (RI.durations(text, true) || []).filter(function (d) {
+      return !WORKING.test(text.slice(Math.max(0, d.at - 26), d.at));
+    }), night = NIGHT.test(text);
     // "after 20 minutes take out the small ones" or "after the 30 minutes" is a moment, not another wait
     if (ds.length > 1 || (ds.length && night)) {
       var kept = ds.filter(function (d) { return !/(dopo|after|trascors\w*|già|already)\s*(i |le |circa |the )?$/i.test(text.slice(Math.max(0, d.at - 16), d.at)); });
@@ -336,7 +341,8 @@
       else {
         var line = (ingLines || []).filter(function (l) { return l.toLowerCase().indexOf(String(x.name).toLowerCase().slice(0, 12)) === 0; })[0] || '';
         var left = line.slice(String(x.name).length).replace(/^[\s:,-]+/, '').trim() || line.replace(/^\D*?(\d.*)$/, '$1').trim();
-        o.qty = left ? { en: left, it: left } : { en: 'as written', it: 'come scritto' };
+        if (/^\d+$/.test(left)) o.qty = { en: left + ' pc', it: left + ' pz' };
+        else o.qty = left ? { en: left, it: left } : { en: 'as written', it: 'come scritto' };
       }
       return o;
     });
@@ -364,9 +370,22 @@
       if (/lievit/.test(tx)) s.name += ' e lascia lievitare';
       else if (/riposar|riposo/.test(tx)) s.name += ' e lascia riposare';
     });
-    assignItems(items, steps);
+    var tail = dropped.map(function (l) { return { text: l }; });
+    assignItems(items, steps.concat(tail));
+    var optional = [];
+    tail.forEach(function (t2) { (t2.items || []).forEach(function (it) { optional.push(it); }); });
+    // a raw material of another ingredient that only the optional part works on (mandarins for the mandarin paste)
+    items.forEach(function (it) {
+      var st = stems(it.name.en);
+      if (!st.length || optional.indexOf(it) >= 0) return;
+      var raw = items.some(function (o) { var so = stems(o.name.en); return o !== it && so.length > st.length && st.every(function (w) { return so.indexOf(w) >= 0; }); });
+      var named = tail.some(function (t2) { var tx = norm(t2.text); return st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); });
+      if (raw && named) optional.push(it);
+    });
+    steps.forEach(function (s) { s.items = (s.items || []).filter(function (it) { return optional.indexOf(it) < 0; }); });
+    items = items.filter(function (it) { return optional.indexOf(it) < 0; });
     computeNotes(steps, items);
-    return { name: name || '', items: items, steps: steps, dropped: dropped, warnings: parsed.warnings || [] };
+    return { name: name || '', optional: optional, items: items, steps: steps, dropped: dropped, warnings: parsed.warnings || [] };
   }
 
   // the edited result, as a recipe made of blocks
@@ -374,10 +393,12 @@
     var T = function (s) { return { en: s, it: s }; };
     function inline(s) {
       var notes = (s.notes || []).filter(function (n) { return n.sent != null && n.parts && n.parts.length; });
-      if (!notes.length) return T(s.text);
+      if (!notes.length) { var o1 = T(s.text.replace(/(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, n) { return '{w:' + n.replace(',', '.') + '}'; })); return o1; }
       var out = {};
       ['en', 'it'].forEach(function (lg) {
-        var bits = String(s.text).split(/([.;\n])/);
+        var bits = String(s.text).split(/([.;\n])/).map(function (b) {
+          return b.replace(/(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, n) { return '{w:' + n.replace(',', '.') + '}'; });
+        });
         notes.forEach(function (n) {
           var at = n.sent * 2;
           if (at >= bits.length) return;
@@ -397,6 +418,7 @@
           return {
             id: 'step-' + (i + 1), name: T(s.name), instructions: inline(s), signal: T(''),
             minutes: { min: s.min, target: s.target, max: s.max }, temperatureFixed: !!s.fixed, photo: s.photo,
+            estimated: !s.written || NIGHT.test(s.text),
             items: s.items || [], notes: s.notes || [], uses: [], includes: []
           };
         })
