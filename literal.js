@@ -10,14 +10,15 @@
 
   var HEAD_ING = /^\s*(ingredienti|ingredients|ingrediënten)\b/i;
   var HEAD_METHOD = /^\s*(preparazione|procedimento|metodo|method|instructions|directions|istruzioni|come si prepara|how to make)\b/i;
-  var TAIL = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|consiglio|consigli|nota\b|note\b|conservazione|if you like|if you prefer|optional|tip\b|notes?\b|storage)/i;
+  var TAIL = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|consiglio|consigli|nota\b|note\b|conservazione|if you like|if you prefer|optional|tip\b|tips\b|notes?\b|storage|store\b|storing\b|variations?\b|why (?:the|do|does|is|we)\b|buon appetito)/i;
   var NIGHT = /(tutta la notte|per una notte|overnight|per tutta la notte)/i;
 
   // photo numbers such as " 3 ." or " 12 ," that some recipe sites leave in the text
   function cleanText(s) {
     s = String(s || '').replace(/omogena(?![a-z])/gi, 'omogenea');
     return String(s || '').replace(/[ \t]+/g, ' ')
-      .replace(/\s\d{1,2}(?=\s*(?:[.,;:!?)]|$))/g, '')
+      .replace(/(\S+)\s(\d{1,2})(?=\s*(?:[.,;:!?)]|$))/g, function (m, w) { return /^\(?(step|steps|passo|fase|punto|nota|note|see|vedi)$/i.test(w) ? m : w; })
+      .replace(/(\S+)\s(\d{1,2})(?=\s+(?:per|a|da)\s+[a-zà-ù]+(?:are|ere|ire|arlo|erlo|irlo|arla|erla|irla|arli|arle|arsi|ersi)(?:[\s.,;:]|$))/gi, function (m, w) { return /^(tra|fra|da|dai|di|circa|a|ogni|dopo|altri|altre)$/i.test(w) ? m : w; })
       .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé])\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w; })
       .replace(/(\S+)\s(\d{1,2})(?=\s+[a-zàèéìòù]+(?:ate|ete|ite)(?:lo|la|li|le|ne|ci|gli|vi)?[\s.,;:])/gi, function (m, w, n, off, str) {
         var nx = str.slice(off + m.length).trim().split(/[\s.,;:]/)[0].toLowerCase();
@@ -28,12 +29,31 @@
   }
 
   function tidyIng(l) {
-    l = String(l || '').replace(/\s+/g, ' ').trim();
+    l = String(l || '').replace(/\s+/g, ' ').replace(/\*+/g, '').trim();
+    var br = /^\d[\d\/.,\s]*[a-zA-Z]*\s*\((\d+(?:[.,]\d+)?)\s*(g|gr|grammi|ml|kg)\)\s*(.+)$/i.exec(l);
+    if (br) {
+      var parts = br[3].split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
+      return nm + (nt ? ' (' + nt.replace(/[()]/g, '') + ')' : '') + ' ' + br[1] + ' ' + br[2];
+    }
     var m = /^([^\d\s].*?[^\d\s])\s+(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|kg|ml|l|cl|dl|litri|litro)\b\.?\s*(.*)$/i.exec(l);
     if (!m) return l;
     var rest = m[4].replace(/^[,;:\s-]+/, '').replace(/[.,;\s]+$/, '');
     if (!rest) return l;
     return m[1] + ' (' + rest.replace(/[()]/g, '') + ') ' + m[2] + ' ' + m[3];
+  }
+
+  // a line with a quantity but no weight ("1 tuorlo", "un pizzico di sale", "sale q.b.", "1 tablespoon honey")
+  var QTY = '(?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?(?:\\s*(?:to|a|-)\\s*\\d+(?:[.,]\\d+)?)?|\\d+\\/\\d+|un|una|uno|mezzo|mezza|half|a|one|two|three)';
+  var UNITW = '(?:pizzico|pizzichi|bustina|bustine|cubetto|cubetti|cucchiaio|cucchiai|cucchiaino|cucchiaini|tazza|tazze|cup|cups|tablespoons?|teaspoons?|tbsp|tsp|stick|sticks|pinch|spicchio|spicchi|rametto|rametti|foglia|foglie|fetta|fette|noce|ciuffo|bicchiere|bicchieri)';
+  function looseItem(line) {
+    var s = String(line || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim(), qty = '', name = s, m;
+    if ((m = /^(.+?)\s*[,(]?\s*(q\.?\s?b\.?|quanto basta|to taste|as needed)\)?\.?$/i.exec(s))) { name = m[1]; qty = m[2]; }
+    else if ((m = new RegExp('^(' + QTY + '(?:\\s+' + UNITW + ')?)\\s+(?:(?:di|d\'|of)\\s*)?(.{2,})$', 'i').exec(s))) { qty = m[1]; name = m[2]; }
+    else return null;
+    var parts = name.split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
+    if (!nm || /^\d/.test(nm)) return null;
+    nm = nm.charAt(0).toUpperCase() + nm.slice(1) + (nt ? ' (' + nt.replace(/[()]/g, '') + ')' : '');
+    return { name: { en: nm, it: nm }, type: 'other', qty: { en: qty, it: qty } };
   }
 
   // lines that continue the sentence of the line before (a page cut in the middle of a step)
@@ -54,7 +74,7 @@
   var STOP = /(,|;|:|\(| fino | finch[eé] | per circa | per almeno | in modo | cos[iì] | quando | non appena | dopodich[eé] | poi | mentre | nel frattempo | utilizzando | aiutandovi )/i;
   var WE = { mettiamo: 'Metti', aggiungiamo: 'Aggiungi', copriamo: 'Copri', cuociamo: 'Cuoci', uniamo: 'Unisci', diamo: 'Dai', facciamo: 'Fai',
     prendiamo: 'Prendi', spegniamo: 'Spegni', accendiamo: 'Accendi', scegliamo: 'Scegli', stendiamo: 'Stendi', dividiamo: 'Dividi', sciogliamo: 'Sciogli',
-    rompiamo: 'Rompi', riponiamo: 'Riponi', togliamo: 'Togli', scoliamo: 'Scola', possiamo: null, siamo: null, abbiamo: null, vogliamo: null,
+    rompiamo: 'Rompi', trasferiamo: 'Trasferisci', finiamo: 'Finisci', cospargiamo: 'Cospargi', condiamo: 'Condisci', ungiamo: 'Ungi', riponiamo: 'Riponi', togliamo: 'Togli', scoliamo: 'Scola', possiamo: null, siamo: null, abbiamo: null, vogliamo: null,
     dobbiamo: null, andiamo: null, vediamo: null, sappiamo: null, "facciamo": 'Fai' };
   function imperative(w) {
     var low = w.toLowerCase().replace(/[.,;:!?]+$/, '');
@@ -74,12 +94,15 @@
   // A general title for the common actions: "Mescola gli ingredienti" rather than the first words of the sentence.
   function generalTitle(verb, text) {
     var v = verb.toLowerCase(), tx = norm(text);
+    if (/^(versa|trasferisci|sposta|rovescia)$/.test(v) && /impast\w*\s+lievitat/.test(tx.split(/[.;]/)[0])) return "Forma l'impasto";
+    if (/^(versa|trasferisci|sposta|metti|adagia)$/.test(v) && /stamp|teglia|tegame|cassetta/.test(tx) && /impast/.test(tx)) return "Metti l'impasto nello stampo";
     if (/^(mescola|sciogli|monta|frulla|emulsiona|metti)$/.test(v)) return 'Mescola gli ingredienti';
     if (/^(unisci|aggiungi|versa|incorpora)$/.test(v)) return verb + ' gli ingredienti';
     if (/^(inizia|comincia|prepara|realizza|stacca|prendi)$/.test(v) && /impast|mescol|planetaria|aggiung/.test(tx)) return 'Mescola gli ingredienti';
     if (/^(impasta|lavora|incordi)/.test(v)) return 'Impasta';
     if (v === 'lascia') {
       if (/inforn|cuoc|cottura/.test(tx)) return /raffredd/.test(tx) ? 'Cuoci e lascia raffreddare' : 'Cuoci';
+      if (/scopert|pellicin/.test(tx)) return 'Lascia asciugare';
       if (/lievit/.test(tx)) return 'Lascia lievitare';
       if (/raffredd/.test(tx)) return 'Lascia raffreddare';
       if (/riposar|riposo/.test(tx)) return 'Lascia riposare';
@@ -94,7 +117,51 @@
     if (/^(dividi|preleva|taglia|pesa)$/.test(v) && /impast/.test(tx)) return "Dividi l'impasto";
     return null;
   }
+  var EN_VERBS = /^(mix|combine|add|stir|knead|let|cover|shape|divide|preheat|bake|cool|fold|rest|spray|score|place|transfer|weigh|whisk|pour|put|turn|cut|form|roll|stretch|dissolve|beat|cream|sift|heat|warm|remove|take|brush|sprinkle|dust|flatten|press|set|allow|prepare|make|combine|drain|chill|refrigerate|proof|slice|line|grease|oil|punch|deflate|measure|transfer|lift|invert|serve|dip|top|whip|blend|incorporate|rub|work|start|begin|leave|keep|repeat|check|slash|shape|dock|boil|simmer|fry|cook|toast)$/i;
+  var CONNECT = /\s+(e|ed|and|or|then|to|the|a|an|of|with|until|di|del|dello|della|dei|degli|delle|il|lo|la|che|con|per|in|nel|nello|al|allo|un|una|quando|se|when|if)$/i;
+  function isEnglish(text) {
+    var w = ' ' + norm(text).replace(/[^a-z]+/g, ' ') + ' ';
+    function n(list) { return list.reduce(function (c, x) { return c + (w.split(' ' + x + ' ').length - 1); }, 0); }
+    return n(['the', 'and', 'with', 'until', 'for', 'into', 'your', 'then', 'about', 'minutes', 'of', 'to']) > n(['il', 'la', 'lo', 'con', 'per', 'una', 'del', 'della', 'poi', 'nel', 'che', 'fino', 'quando', 'di', 'e']);
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function trimTitle(s, n) {
+    var w = s.split(/\s+/).slice(0, n).join(' ');
+    while (CONNECT.test(w)) w = w.replace(CONNECT, '');
+    return w.replace(/[,;:.]+$/, '');
+  }
+  function stepNameEn(text) {
+    var sents = text.split(/(?<=[.!?;])\s/), first = (sents[0] || text).replace(/[.!?]+$/, '');
+    var ws = [], at = -1;
+    for (var si = 0; si < sents.length && si < 3 && at < 0; si++) {
+      ws = sents[si].replace(/[.!?]+$/, '').split(/\s+/);
+      for (var i = 0; i < ws.length && i < 7; i++) if (!/^(weigh|measure)$/i.test(ws[i]) && EN_VERBS.test(ws[i].replace(/[^A-Za-z]/g, ''))) { at = i; break; }
+    }
+    if (at >= 0) {
+      var rest = ws.slice(at).join(' '), cut = rest.search(/(,|;|:|\(| then | until | for | so | to | while | when |, )/i);
+      if (cut > 3) rest = rest.slice(0, cut).trim();
+      return cap(trimTitle(rest, 6));
+    }
+    var tx = norm(text);
+    if (/bake|oven/.test(tx)) return 'Bake';
+    if (/rise|proof/.test(tx)) return 'Let rise';
+    if (/rest/.test(tx)) return 'Rest';
+    if (/shape|form/.test(tx)) return 'Shape the dough';
+    if (/knead|mix|stir/.test(tx)) return 'Mix the dough';
+    return cap(trimTitle(first, 5));
+  }
+  function keywordTitle(tx) {
+    if (/inforn|cuoc|cottur/.test(tx)) return /raffredd/.test(tx) ? 'Cuoci e lascia raffreddare' : 'Cuoci';
+    if (/raffredd/.test(tx)) return 'Lascia raffreddare';
+    if (/lievit/.test(tx)) return 'Lascia lievitare';
+    if (/riposar|riposo/.test(tx)) return 'Lascia riposare';
+    if (/stamp|forma/.test(tx)) return "Forma l'impasto";
+    if (/impast/.test(tx)) return 'Impasta';
+    if (/mescol|amalgam|incorpor/.test(tx)) return 'Mescola gli ingredienti';
+    return null;
+  }
   function stepName(text) {
+    if (isEnglish(text)) return stepNameEn(text);
     var first = (text.split(/(?<=[.!?])\s/)[0] || text).replace(/[.!?]+$/, '');
     var ord = /(?:^|[^a-zà-ù])(primo|secondo|terzo) impasto(?![a-zà-ù])/i.exec(first);
     if (ord) return ord[1].charAt(0).toUpperCase() + ord[1].slice(1).toLowerCase() + ' impasto';
@@ -115,7 +182,9 @@
       if (ae >= 0) rest = rw.slice(0, ae).join(' ');
       phrase = (verb + ' ' + rest).trim();
     } else {
-      phrase = first.split(STOP)[0].trim() || first;
+      var kw = keywordTitle(norm(text));
+      if (kw) return kw;
+      phrase = trimTitle(first.split(STOP)[0].trim() || first, 5);
       phrase = phrase.charAt(0).toUpperCase() + phrase.slice(1);
     }
     var w = phrase.split(/\s+/);
@@ -128,6 +197,11 @@
     var ds = (RI.durations(text, true) || []).filter(function (d) {
       return !WORKING.test(text.slice(Math.max(0, d.at - 26), d.at));
     }), night = NIGHT.test(text);
+    var sure = ds.filter(function (d) {
+      var pre = text.slice(0, d.at), sent = pre.slice(Math.max(pre.lastIndexOf('.'), pre.lastIndexOf('!'), pre.lastIndexOf('?')) + 1);
+      return !/(^|\s)(se|if|nel caso|altrimenti|otherwise)\s/i.test(sent);
+    });
+    if (sure.length) ds = sure;
     // "after 20 minutes take out the small ones" or "after the 30 minutes" is a moment, not another wait
     if (ds.length > 1 || (ds.length && night)) {
       var kept = ds.filter(function (d) { return !/(dopo|after|trascors\w*|già|already)\s*(i |le |circa |the )?$/i.test(text.slice(Math.max(0, d.at - 16), d.at)); });
@@ -267,6 +341,7 @@
       cl.forEach(function (sentence, ci) {
         var cutAt = sentence.search(CUT), head = cutAt >= 0 ? sentence.slice(0, cutAt) : sentence;
         var frac = HALF.test(head) ? 'half' : REST.test(head) ? 'rest' : null;
+        if (frac === 'half' && /(divid|tagli|taglia|cut\b|split|slice|in half|into halves|in due)/.test(head)) frac = null;
         if (frac && /(restant\w*|rimanent\w*|remaining|meta|half)\s+(del |of the )?(minut|ore\b|min\b|tempo|time|giorn|volt|cottura)/.test(head)) frac = null;
         var mm = MIX.exec(head), noun = mm ? mm[1] : null, mix = null;
         for (var i = mixes.length - 1; i >= 0 && noun; i--) if (mixes[i].noun === noun) { mix = mixes[i]; break; }
@@ -282,6 +357,7 @@
           var target = mix || (named.length ? ingEntity(named[0], at) : null) || last;
           if (target) {
             var f = frac === 'half' ? 0.5 : 1 - target.used;
+            if (frac === 'rest' && target.used < 0.001) f = 0;
             if (f > 0.001 && target.parts.length) {
               step.notes.push({
                 sent: cl.idx[ci], type: frac, what: target.noun ? { en: target.noun, it: target.noun } : null,
@@ -351,20 +427,41 @@
       kept.push(stepLines[i]);
     }
     ingLines = (ingLines || []).map(tidyIng);
-    var parsed = RI.parseText('Ingredienti\n' + ingLines.join('\n'));
-    var ings = (parsed.recipe && parsed.recipe.ingredients) || [];
+    var parsed = { warnings: [] };
     var T = function (s) { return { en: s, it: s }; };
-    var items = ings.map(function (x) {
+    var items = [];
+    ingLines.forEach(function (line) {
+      if (!line) return;
+      var one = RI.parseText('Ingredienti\n' + line), x = one.recipe && one.recipe.ingredients && one.recipe.ingredients[0];
+      (one.warnings || []).forEach(function (w) { if (w.code === 'unit-not-converted') parsed.warnings.push(w); });
+      if (!x) { var li = looseItem(line); if (li) items.push(li); return; }
       var o = { name: T(x.name), type: x.type || 'other' };
       if (x.g > 0) o.g = x.g;
       else {
-        var line = (ingLines || []).filter(function (l) { return l.toLowerCase().indexOf(String(x.name).toLowerCase().slice(0, 12)) === 0; })[0] || '';
         var left = line.slice(String(x.name).length).replace(/^[\s:,-]+/, '').trim() || line.replace(/^\D*?(\d.*)$/, '$1').trim();
         if (/^\d+$/.test(left)) o.qty = { en: left + ' pc', it: left + ' pz' };
         else o.qty = left ? { en: left, it: left } : { en: 'as written', it: 'come scritto' };
       }
-      return o;
+      items.push(o);
     });
+    // a paragraph that rests first and bakes after is two steps: the rest, then the bake
+    var BAKE_S = /(infornate|inforniamo|infornare|cuocete|cuociamo|\bbake\b|baking)/i;
+    var expanded = [];
+    kept.forEach(function (line) {
+      var ss = line.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý])/), cut = -1;
+      ss = ss.reduce(function (acc, s) {
+        var m = /^(.*?)\s+(?:e|and)\s+(?:infine\s+|poi\s+|then\s+|finally\s+)?((?:infornate|inforniamo|cuocete|cuociamo|bake)\b.*)$/i.exec(s);
+        if (m && !BAKE_S.test(m[1]) && (RI.durations(m[1]) || []).length && (RI.durations(m[2]) || []).length) { acc.push(m[1].replace(/[.,;\s]+$/, '') + '.'); acc.push(m[2].charAt(0).toUpperCase() + m[2].slice(1)); }
+        else acc.push(s);
+        return acc;
+      }, []);
+      for (var k = 1; k < ss.length && cut < 0; k++) {
+        var before = ss.slice(0, k).join(' ');
+        if (BAKE_S.test(ss[k]) && (RI.durations(ss[k]) || []).length && !BAKE_S.test(before) && (RI.durations(before) || []).length) cut = k;
+      }
+      if (cut > 0) { expanded.push(ss.slice(0, cut).join(' ')); expanded.push(ss.slice(cut).join(' ')); } else expanded.push(line);
+    });
+    kept = expanded;
     var steps = kept.map(function (txt, k) {
       var w = waitOf(txt);
       return { text: txt, name: stepName(txt), min: w.min, target: w.target, max: w.max, written: w.written, fixed: /\d{2,3}\s*(°|º|gradi|degrees)/i.test(txt), photo: photoOf(txt) };
@@ -380,17 +477,30 @@
         if (s.written) prev.photo = s.photo;
       } else merged.push(s);
     });
+    // a last sentence that only says it is ready is part of the step before
+    var lastS = merged[merged.length - 1];
+    if (merged.length > 1 && lastS && !lastS.written && /(\u00e8 pronta|e pronta|sar\u00e0 pronto|pronto da|pronta da|buon appetito|is ready|ready to serve|enjoy)/i.test(lastS.text) && lastS.text.length < 160) {
+      merged[merged.length - 2].text += '\n' + lastS.text; merged.pop();
+    }
     steps = merged;
     // a long wait is part of the title: "Impasta e lascia lievitare"
     steps.forEach(function (s) {
       var tx = norm(s.text);
-      if (!s.written || s.target < 60 || /lievit|riposa|raffredd|cuoc|inforn|notte/.test(norm(s.name))) return;
+      if (!s.written || s.target < 60 || /lievit|riposa|raffredd|cuoc|inforn|notte|rise|restb|bake|proof/.test(norm(s.name))) return;
       if (/inforn|cottura/.test(tx)) return;
-      if (/lievit/.test(tx)) s.name += ' e lascia lievitare';
+      if (isEnglish(s.text)) {
+        if (/\brise\b|proof/.test(tx)) s.name += ' and let rise';
+        else if (/\brest\b/.test(tx)) s.name += ' and rest';
+      } else if (/lievit/.test(tx)) s.name += ' e lascia lievitare';
       else if (/riposar|riposo/.test(tx)) s.name += ' e lascia riposare';
     });
+    steps.forEach(function (s) { s.name = s.name.replace(/\s+/g, ' ').trim(); });
     var tail = dropped.map(function (l) { return { text: l }; });
     assignItems(items, steps.concat(tail));
+    var taken = [];
+    steps.concat(tail).forEach(function (s2) { (s2.items || []).forEach(function (it) { taken.push(it); }); });
+    var general = steps.filter(function (s2) { return /(all (?:of )?the ingredients|all ingredients|tutti gli ingredienti|gli ingredienti)/.test(norm(s2.text)); })[0];
+    if (general) items.forEach(function (it) { if (taken.indexOf(it) < 0) general.items.push(it); });
     var optional = [];
     tail.forEach(function (t2) { (t2.items || []).forEach(function (it) { optional.push(it); }); });
     // a raw material of another ingredient that only the optional part works on (mandarins for the mandarin paste)

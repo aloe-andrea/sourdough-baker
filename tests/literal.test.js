@@ -74,7 +74,7 @@ test('step titles say what to do', () => {
   assert.strictEqual(name('Per preparare il panettone iniziate a realizzare il primo impasto.'), 'Primo impasto');
   assert.strictEqual(name('Coprite con un canovaccio e lasciate riposare 20 minuti.'), "Copri l'impasto");
   assert.strictEqual(name('Date una forma sferica, trasferitelo in una ciotola.'), "Forma l'impasto");
-  assert.strictEqual(name('Mix the flour and water until smooth.'), 'Mix the flour and water until smooth');
+  assert.strictEqual(name('Mix the flour and water until smooth.'), 'Mix the flour and water');
 });
 
 test('each step lists only the ingredients it uses, and a lone number before "e" is a photo number', () => {
@@ -141,6 +141,27 @@ test('ingredient lines with a note after the unit are read, and "we" steps get t
   assert.strictEqual(d.steps[0].name, 'Mescola gli ingredienti e lascia lievitare');
   assert.strictEqual(d.steps[1].name, "Forma l'impasto");
   assert.strictEqual(d.steps[0].items.length, 4, 'flour, salt, milk, egg: ' + JSON.stringify(d.steps[0].items.map(i => i.name.it)));
+});
+
+test('other ingredient forms and wording: bracket weights, no-weight lines, English, mixed fractions, rise then bake', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['5 cups (600g) Unbleached Flour*', '1 1/2 cups (340g) water, lukewarm', '2 1/2 teaspoons (15g) table salt', '1 tuorlo', 'sale q.b.', 'un pizzico di zucchero'], steps: [
+    'Combine all of the ingredients, kneading to form a smooth dough (see step 3). Allow the dough to rise for about 1 1/2 hours.',
+    'Divide the dough in half; it will deflate. Bake for 25 to 30 minutes. If you are unsure, bake 5 minutes more.',
+    'Store loosely wrapped.'] });
+  assert.deepStrictEqual(d.items.map(i => (i.g || i.qty.it)), [600, 340, 15, '1', 'q.b.', 'un pizzico']);
+  assert.strictEqual(d.steps[0].target, 90);
+  assert.ok(d.steps[0].text.indexOf('(see step 3)') >= 0);
+  assert.strictEqual(d.steps[0].name, 'Combine all of the ingredients and let rise');
+  assert.strictEqual(d.dropped.length, 1);
+  assert.ok(d.steps[1].notes.length === 0, 'divide in half is not an ingredient: ' + JSON.stringify(d.steps[1].notes));
+  assert.strictEqual(d.steps[1].target, 28, 'the if-sentence is not a wait');
+  assert.strictEqual(d.steps[0].items.length, 6, 'unnamed ingredients go to the step that says all the ingredients');
+  const z = Literal.build({ name: 'Y', ingredients: ['farina 500 g'], steps: [
+    'Impastiamo la farina. Facciamo lievitare per 30-40 minuti e infine inforniamo a 180° per circa 20-25 minuti. La nostra pizza e pronta per essere servita!'] });
+  assert.strictEqual(z.steps.length, 2);
+  assert.strictEqual(z.steps[0].max, 40);
+  assert.strictEqual(z.steps[1].target > 20, true);
+  assert.ok(z.steps[1].text.indexOf('pronta') >= 0);
 });
 
 console.log(passed + ' test passati');
