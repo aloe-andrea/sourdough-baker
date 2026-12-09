@@ -5,7 +5,7 @@
   'use strict';
 
   // Which screen opens, which old saved screen names still make sense, and what the Confirm step reports.
-  var VIEWS = ['welcome', 'import', 'suggest', 'leaven', 'ai', 'card', 'review', 'recipes', 'home', 'advanced', 'confirm', 'now', 'plan', 'ingredients'];
+  var VIEWS = ['welcome', 'import', 'suggest', 'leaven', 'ai', 'card', 'review', 'lit', 'recipes', 'home', 'advanced', 'confirm', 'now', 'plan', 'ingredients'];
   var COOK = ['now', 'plan', 'ingredients'];
 
   function hm(s) { var p = String(s).split(':'); return (+p[0]) * 60 + (+p[1] || 0); }

@@ -1,0 +1,71 @@
+'use strict';
+const assert = require('assert');
+const Literal = require('../literal.js');
+const Staged = require('../staged.js');
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('ok   ' + name); }
+  catch (e) { console.error('FAIL ' + name + '\n' + e.stack); process.exitCode = 1; }
+}
+
+const sample = {
+  name: 'Brioche',
+  ingredients: ['Farina 500 g', 'Acqua 250 g', 'Burro 100 g', 'Sale 10 g'],
+  steps: [
+    'Impastate farina e acqua 1 , per 10 minuti 2 .',
+    'Lasciate lievitare per circa 12 ore a 26° 3 ,',
+    'e poi trasferite sul piano.',
+    'Trascorsi i 30 minuti formate e lasciate lievitare 6-8 ore.',
+    'Infornate a 180° per 40 minuti, dopo 20 minuti abbassate.',
+    'Lasciate raffreddare per tutta la notte.',
+    'Se volete potete glassare.',
+    'Per la glassa sciogliete lo zucchero.'
+  ]
+};
+
+test('one step per written step, a line that goes on is joined, the optional tail is left out', () => {
+  const d = Literal.build(sample);
+  assert.strictEqual(d.steps.length, 5);
+  assert.ok(/Lasciate lievitare per circa 12 ore a 26°, e poi trasferite sul piano\./.test(d.steps[1].text));
+  assert.strictEqual(d.dropped.length, 2);
+});
+test('photo numbers are removed, quantities are not', () => {
+  const d = Literal.build(sample);
+  assert.strictEqual(d.steps[0].text, 'Impastate farina e acqua, per 10 minuti.');
+  assert.ok(/1050 g/.test(Literal.cleanText('prelevate 1050 g di impasto 1 .')));
+});
+test('waits come from the written times', () => {
+  const d = Literal.build(sample);
+  assert.strictEqual(d.steps[0].target, 10);
+  assert.ok(d.steps[1].min < 720 && d.steps[1].max > 720 && d.steps[1].target === 720);
+  assert.deepStrictEqual([d.steps[2].min, d.steps[2].max], [360, 480]);        // "after the 30 minutes" is not a wait
+  assert.ok(d.steps[3].target === 40 || (d.steps[3].min <= 40 && d.steps[3].max >= 40));  // "after 20 minutes" is not added
+  assert.deepStrictEqual([d.steps[4].min, d.steps[4].max], [480, 720]);        // all night
+});
+test('a step with no time is a short action, marked as estimated', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['Farina 100 g'], steps: ['Mescolate bene.'] });
+  assert.strictEqual(d.steps[0].written, false);
+  assert.strictEqual(d.steps[0].target, 10);
+});
+test('a fixed temperature in the text fixes the step', () => {
+  const d = Literal.build(sample);
+  assert.strictEqual(d.steps[1].fixed, true);
+  assert.strictEqual(d.steps[0].fixed, false);
+});
+test('text with Ingredienti and Preparazione headings is read', () => {
+  const d = Literal.build({ text: 'Pane\nIngredienti\nFarina 500 g\nAcqua 350 g\nPreparazione\n1. Impastate per 10 minuti.\n2. Lasciate lievitare 2 ore.' });
+  assert.strictEqual(d.name, 'Pane');
+  assert.strictEqual(d.items.length, 2);
+  assert.strictEqual(d.steps.length, 2);
+  assert.strictEqual(d.steps[1].target, 120);
+});
+test('the result is a valid recipe made of one block, with the written words', () => {
+  const d = Literal.build(sample);
+  const r = Staged.toRecipe(Literal.toStaged(d));
+  assert.ok(r.recipe, JSON.stringify(r.errors));
+  assert.strictEqual(r.recipe.blocks.length, 1);
+  assert.strictEqual(r.recipe.blocks[0].steps.length, 5);
+  assert.strictEqual(r.recipe.blocks[0].steps[0].instructions.it, d.steps[0].text);
+});
+
+console.log(passed + ' test passati');

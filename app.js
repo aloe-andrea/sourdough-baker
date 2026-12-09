@@ -9,7 +9,7 @@
   var DEFAULTS = {
     lang: 'en', target: null, preset: 'uno11-uno12', recipes: [], recipeId: null, loafG: null, leaven: null, ddt: 25, tempC: 22,
     quietOn: true, quiet: { start: '23:00', end: '07:00' }, avoidNight: false, started: false, nowMode: false,
-    welcomed: false, leavenPref: null,
+    welcomed: false, leavenPref: null, followLit: true,
     done: {}, view: 'import'
   };
 
@@ -150,9 +150,9 @@
   // ---------- views ----------
   var VIEWS = Flow.VIEWS;
   var COOK = ['now', 'plan', 'ingredients'];
-  var THEME = { welcome: 'y', suggest: 'y', leaven: 'y', import: 'y', ai: 'y', card: 'y', home: 'y', review: 'c', recipes: 'c', advanced: 'c', ingredients: 'c', confirm: 'bur', now: 'bur', plan: 'bur' };
+  var THEME = { welcome: 'y', suggest: 'y', leaven: 'y', import: 'y', ai: 'y', card: 'y', home: 'y', review: 'c', lit: 'c', recipes: 'c', advanced: 'c', ingredients: 'c', confirm: 'bur', now: 'bur', plan: 'bur' };
   var DOTS = { import: 1, leaven: 1, card: 1, home: 2, confirm: 3 };
-  var BAR = { leaven: 'bar.leaven', suggest: 'bar.suggest', import: 'bar.import', ai: 'bar.ai', card: 'bar.card', review: 'bar.review', recipes: 'bar.recipes', home: 'bar.when', advanced: 'bar.custom', confirm: 'bar.confirm', plan: 'tab.plan', ingredients: 'tab.ing' };
+  var BAR = { leaven: 'bar.leaven', suggest: 'bar.suggest', import: 'bar.import', ai: 'bar.ai', card: 'bar.card', review: 'bar.review', lit: 'bar.lit', recipes: 'bar.recipes', home: 'bar.when', advanced: 'bar.custom', confirm: 'bar.confirm', plan: 'tab.plan', ingredients: 'tab.ing' };
   var THEME_COLOR = { y: '#F4C24B', c: '#FBF3E1', bur: '#5E1420' };
 
   function setChrome(v) {
@@ -211,6 +211,7 @@
     else if (v === 'leaven') renderLeavenChoice();
     else if (v === 'card') renderCard();
     else if (v === 'review') renderReview();
+    else if (v === 'lit') renderLit();
     else if (v === 'recipes') renderRecipes();
     else if (v === 'home') renderHome();
     else if (v === 'advanced') renderAdvanced();
@@ -478,6 +479,7 @@
         if (res.errors && res.errors.length) { showMsgs(box, res.errors, []); return; }
         if (view !== 'import') return;   // the user already left this screen
         box.innerHTML = '';
+        if (S.followLit !== false && openLit(data.source === 'jsonld' ? { name: data.name, ingredients: data.ingredients || [], steps: data.instructions || [] } : { text: data.text || '' })) return;
         var pageText = data.source === 'jsonld' ? [data.name || '', (data.ingredients || []).join('\n'), (data.instructions || []).join('\n')].join('\n') : (data.text || '');
         AI_CTX = null;
         if (offerParts(res.recipe, pageText, res.warnings)) return;
@@ -592,6 +594,59 @@
     useRecipe(rec.id);
     RV = null;
     afterPick({ reset: true });
+  }
+
+  // ---------- follow the recipe as written ----------
+  var LIT = null;
+  function openLit(input) {
+    var d = Literal.build(input);
+    if (!d.steps.length || !d.items.length) return false;
+    LIT = d; show('lit');
+    return true;
+  }
+  function renderLit() {
+    if (!LIT) { show(currentRecipe() ? 'card' : 'import', { reset: true }); return; }
+    var name = $('#litName'); name.value = LIT.name || ''; name.oninput = function () { LIT.name = name.value; };
+    $('#litIng').textContent = t('lit.ing', { n: LIT.items.length });
+    var box = $('#litSteps'); box.innerHTML = '';
+    LIT.steps.forEach(function (s, i) {
+      var row = el_('div', 'litrow'), head = el_('div', 'lh');
+      head.appendChild(txt('span', 'ln', String(i + 1)));
+      var nm = document.createElement('input'); nm.type = 'text'; nm.value = s.name; nm.addEventListener('input', function () { s.name = nm.value; });
+      head.appendChild(nm);
+      var del = txt('button', 'x', '×'); del.type = 'button'; del.setAttribute('aria-label', 'Remove');
+      del.addEventListener('click', function () { LIT.steps.splice(i, 1); renderLit(); });
+      head.appendChild(del); row.appendChild(head);
+      var w = el_('div', 'lw'); w.appendChild(txt('span', '', t('lit.wait')));
+      w.appendChild(numInput(s.target, function (v) {
+        v = Math.max(1, Math.round(v)); var r = v / Math.max(1, s.target);
+        s.min = Math.max(1, Math.round(s.min * r)); s.max = Math.max(v, Math.round(s.max * r)); s.target = v; s.written = true;
+      }));
+      w.appendChild(txt('span', 'soft', t('lit.min') + (s.written ? '' : ' · ' + t('lit.est'))));
+      row.appendChild(w);
+      var tx = txt('p', 'lt', s.text); tx.hidden = true;
+      var tg = txt('button', 'textlink inline', t('lit.show')); tg.type = 'button';
+      tg.addEventListener('click', function () { tx.hidden = !tx.hidden; tg.textContent = t(tx.hidden ? 'lit.show' : 'lit.hide'); });
+      row.appendChild(tg); row.appendChild(tx);
+      box.appendChild(row);
+    });
+    var dr = $('#litDropped'); dr.innerHTML = '';
+    if (LIT.dropped && LIT.dropped.length) {
+      dr.appendChild(txt('p', 'msg warn', t('lit.dropped')));
+      LIT.dropped.forEach(function (x) { dr.appendChild(txt('p', 'lt', x)); });
+    }
+    $('#litMsg').innerHTML = '';
+    fitScreen();
+  }
+  function saveLit() {
+    if (!LIT) return;
+    if (!LIT.steps.length) { $('#litMsg').innerHTML = ''; $('#litMsg').appendChild(txt('p', 'msg err', t('lit.none'))); return; }
+    LIT.name = (LIT.name || '').trim() || t('recipe.untitled');
+    var sr = Staged.toRecipe(Literal.toStaged(LIT));
+    if (!sr.recipe) { showMsgs($('#litMsg'), (sr.errors || []).map(function (e) { return { code: e.code, detail: e.detail }; }), []); return; }
+    var rec = sr.recipe; rec.id = 'lit' + Date.now().toString(36); rec.savedAt = Date.now();
+    S.recipes = [rec].concat(S.recipes).slice(0, 5); useRecipe(rec.id);
+    LIT = null; afterPick({ reset: true });
   }
 
   // after a recipe is chosen the app asks which leaven the user has (when the recipe has one to adapt)
@@ -1349,12 +1404,17 @@
       if (!text && currentRecipe()) { afterPick(); return; }   // nothing pasted: go on with the selected recipe
       if (!text) { showMsgs($('#importMsg'), [{ code: 'no-text' }], []); return; }
       if (/^https?:\/\/\S+$/i.test(text)) { readLink(text); return; }
+      if (S.followLit !== false && openLit({ text: text })) return;
       var r = RecipeImport.parseText(text);
       if (!r.recipe.ingredients.length) { showMsgs($('#importMsg'), [{ code: 'no-ingredients' }], []); return; }
       if (offerParts(r.recipe, text, r.warnings)) return;
       openReview(r.recipe, r.warnings);
     });
     $('#recipeText').addEventListener('input', paintReadButton);
+    $('#followLit').checked = S.followLit !== false;
+    $('#followLit').addEventListener('change', function (e) { S.followLit = e.target.checked; save(); });
+    $('#litSave').addEventListener('click', saveLit);
+    $('#litBack').addEventListener('click', function () { LIT = null; goBack(); });
     $('#lastBtn').addEventListener('click', function () { afterPick(); });
     $('#welGo').addEventListener('click', function () { S.welcomed = true; save(); show('import', { reset: true }); });
     $('#suggestBtn').addEventListener('click', function () { show('suggest'); });

@@ -32,7 +32,7 @@
   var SINGLE_RE = new RegExp('(\\d+(?:[.,]\\d+)?|½)\\s*' + U + '\\b', 'gi');
 
   // all durations in a line, as [{min, max}] in minutes (a single value has min === max)
-  function durations(line) {
+  function durations(line, withAt) {
     var out = [], s = line;
     // words first: "3 ore e mezza", "un'ora e mezza", "un'ora", "mezz'ora", "an hour"
     s = s.replace(/(\d+(?:[.,]\d+)?)\s*(?:ore|ora|hours?|h)\s*(?:e mezza|e mezzo|and a half)/gi, function (m, a) {
@@ -61,8 +61,8 @@
     var merged = [];
     for (var i = 0; i < out.length; i++) {
       var d = out[i], nx = out[i + 1];
-      if (nx && d.single && nx.single && d.min >= 60 && nx.min < 60 && nx.at - d.at < 14) { merged.push({ min: d.min + nx.min, max: d.min + nx.min }); i++; }
-      else merged.push({ min: d.min, max: d.max });
+      if (nx && d.single && nx.single && d.min >= 60 && nx.min < 60 && nx.at - d.at < 14) { merged.push(withAt ? { at: d.at, min: d.min + nx.min, max: d.min + nx.min } : { min: d.min + nx.min, max: d.min + nx.min }); i++; }
+      else merged.push(withAt ? { at: d.at, min: d.min, max: d.max } : { min: d.min, max: d.max });
     }
     return merged;
   }

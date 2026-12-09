@@ -47,6 +47,7 @@
     <div class="label" id="pasteLabel"></div>
     <div class="card pad"><textarea id="recipeText" rows="6" data-i18n-ph="recipe.placeholder"></textarea></div>
     <div id="importMsg" class="msgs"></div>
+    <label class="follow"><input type="checkbox" id="followLit"><span><b data-i18n="imp.follow"></b><br><span class="soft small" data-i18n="imp.followSub"></span></span></label>
     <button type="button" class="textlink" id="aiLink" data-i18n="imp.aiLink"></button>
     <div class="cta-wrap">
       <button type="button" class="btn" id="readText" data-i18n="imp.read"></button>
@@ -110,6 +111,21 @@
     <div class="cta-wrap">
       <button type="button" class="btn" id="rvSave" data-i18n="review.save"></button>
       <button type="button" class="btn txt" id="rvBack" data-i18n="review.back"></button>
+    </div>
+  </main>
+
+  <main id="view-lit" class="screen" hidden>
+    <h1 data-i18n="lit.title"></h1>
+    <p class="sub" data-i18n="lit.sub"></p>
+    <label class="field"><span class="label" data-i18n="review.name"></span><input type="text" id="litName"></label>
+    <p class="soft small" id="litIng"></p>
+    <div class="label" data-i18n="review.steps"></div>
+    <div id="litSteps" class="litrows"></div>
+    <div id="litDropped" class="msgs"></div>
+    <div id="litMsg" class="msgs"></div>
+    <div class="cta-wrap">
+      <button type="button" class="btn" id="litSave" data-i18n="review.save"></button>
+      <button type="button" class="btn txt" id="litBack" data-i18n="review.back"></button>
     </div>
   </main>
 
@@ -221,6 +237,7 @@
   <script src="catalog.js"></script>
   <script src="calc.js"></script>
   <script src="recipeimport.js"></script>
+  <script src="literal.js"></script>
   <script src="ics.js"></script>
   <script src="recipe.js"></script>
   <script src="convert.js"></script>

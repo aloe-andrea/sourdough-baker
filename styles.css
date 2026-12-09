@@ -235,3 +235,14 @@ body.t-bur .lane .bar { background: #FF9A3C; }
 
 #fromBox { margin-top: 10px; }
 #fromStep { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; font-weight: 600; padding: 10px; border-radius: 12px; border: 1.5px solid var(--cardline); background: var(--card); color: inherit; }
+
+.follow { display: flex; gap: 12px; align-items: flex-start; margin: 10px 2px; font-size: 15px; cursor: pointer; }
+.follow input { margin-top: 4px; width: 20px; height: 20px; flex: none; }
+.litrows .litrow { background: var(--card); border: 1.5px solid var(--cardline); border-radius: 16px; padding: 12px; margin: 8px 0; box-shadow: var(--cardsh); }
+.litrow .lh { display: grid; grid-template-columns: 26px 1fr 30px; gap: 8px; align-items: center; }
+.litrow .ln { font-weight: 700; color: var(--soft); text-align: center; }
+.litrow .lw { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; flex-wrap: wrap; }
+.litrow .lw input { width: 84px; }
+.litrow .lt { margin: 8px 0 0; font-size: 13px; color: var(--soft); line-height: 1.4; }
+.litrow .x { border: 0; background: none; font-size: 22px; color: var(--soft); }
+.litrow input[type=text] { min-width: 0; width: 100%; box-sizing: border-box; }
