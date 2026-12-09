@@ -108,4 +108,18 @@ test('a photo number before a verb is removed, one written twice goes to two ste
   assert.strictEqual(d.steps.reduce((a, s) => a + s.items.filter(i => i.name.en === 'Tuorli').length, 0), 2);
 });
 
+test('half of an ingredient and the rest get exact quantities, also for a mixture', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['Farina 500 g', 'Burro 80 g', 'Tuorli 40 g'], steps: [
+    'Preparate un emulsione di burro e tuorli. Aggiungete la meta della farina e mescolate 5 minuti.',
+    'Unite la farina restante e aggiungetene meta dell emulsione. Lasciate riposare 1 ora.',
+    'Unite la parte restante dell emulsione e infornate per i restanti 20 minuti.'] });
+  const notes = d.steps.map(s => s.notes.map(x => x.type + ':' + x.parts.map(p => p.name.en + ' ' + p.g).join(',')));
+  const all = [].concat.apply([], notes);
+  assert.ok(all.indexOf('half:Farina 250') >= 0, JSON.stringify(notes));
+  assert.ok(all.indexOf('rest:Farina 250') >= 0, JSON.stringify(notes));
+  assert.ok(all.indexOf('half:Burro 40,Tuorli 20') >= 0, JSON.stringify(notes));
+  assert.ok(all.indexOf('rest:Burro 40,Tuorli 20') >= 0, JSON.stringify(notes));
+  assert.strictEqual(all.length, 4, 'time words are not ingredients: ' + JSON.stringify(notes));
+});
+
 console.log(passed + ' test passati');

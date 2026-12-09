@@ -78,6 +78,10 @@
   }
   function needList(st) {
     var out = (st.grammi || []).map(itemLabel);
+    (st.note || []).forEach(function (n) {
+      var list = (n.parts || []).map(itemLabel).join(' · ');
+      if (list) out.push(t(n.what ? (n.type === 'half' ? 'lit.noteHalfOf' : 'lit.noteRestOf') : (n.type === 'half' ? 'lit.noteHalf' : 'lit.noteRest'), { what: n.what ? L(n.what) : '', list: list }));
+    });
     if (st.id === waterStepId()) out.push(t('step.water', { c: waterC().c }));
     return out;
   }

@@ -346,7 +346,10 @@
           durata: { min: s.minutes.min, target: s.minutes.target, max: s.minutes.max },
           sensibileTemperatura: !s.temperatureFixed, foto: s.photo || 'pane',
           istruzioni: fmt(s.instructions), segnale: fmt(s.signal),
-          stimato: !!s.estimated, grammi: lines(s.uses, s.includes).concat(items({ ingredients: s.items || [] }))
+          stimato: !!s.estimated, grammi: lines(s.uses, s.includes).concat(items({ ingredients: s.items || [] })),
+          note: (s.notes || []).map(function (n) {
+            return { type: n.type, what: n.what || null, parts: (n.parts || []).map(function (p) { return { name: p.name, g: rnd(p.g), type: p.type }; }) };
+          })
         };
         steps.push(step);
         return step;

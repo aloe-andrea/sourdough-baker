@@ -200,6 +200,102 @@
     });
   }
 
+  // ---------- "about half of the yolks", "the rest of the emulsion" ----------
+  // A step that uses part of an ingredient, or of a mixture made before ("add half of it"), gets a note with
+  // the exact quantity worked out from the weights of the recipe.
+  var HALF = /(^|[^a-z])(meta|half|mezzo)([^a-z]|$)/;
+  var REST = /(restant|rimanent|il resto|the rest|remaining|rest of)/;
+  var MIX = /(emulsione|composto|miscela|crema|sciroppo|emulsion|mixture|syrup)/;
+  var CUT = /(in modo da|modo da|per ottenere|ottenere|fino a |fino ad |so that|until|to get)/;
+  // sentences; one that has both "half" and "the rest" is cut at its "and" so each gets its own meaning
+  function clauses(tx) {
+    var out = [];
+    tx.split(/[.;\n]/).forEach(function (s) {
+      if (HALF.test(s) && REST.test(s)) s.split(/ e | and /).forEach(function (c) { out.push(c); });
+      else out.push(s);
+    });
+    return out;
+  }
+  function computeNotes(steps, items) {
+    steps.forEach(function (s) { s.notes = []; });
+    var ents = {}, mixes = [], last = null;
+    function pick(pred, at) {   // an item that matches, from this step first, then the steps before, then anywhere
+      var order = [];
+      for (var k = at; k >= 0; k--) order.push(k);
+      for (var j = at + 1; j < steps.length; j++) order.push(j);
+      for (var q = 0; q < order.length; q++) {
+        var f = steps[order[q]].items.filter(pred)[0];
+        if (f) return f;
+      }
+      return items.filter(pred)[0] || null;
+    }
+    function ingEntity(st, at) {
+      var key = st.join(',');
+      if (ents[key]) return ents[key];
+      var it = pick(function (x) { var s2 = stems(x.name.en).join(','); return s2 === key; }, at);
+      if (!it) return null;
+      return (ents[key] = { parts: [it], used: 0 });
+    }
+    function anyStem(tx, st) { return st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); }
+    steps.forEach(function (step, at) {
+      clauses(norm(step.text)).forEach(function (sentence) {
+        var cutAt = sentence.search(CUT), head = cutAt >= 0 ? sentence.slice(0, cutAt) : sentence;
+        var frac = HALF.test(head) ? 'half' : REST.test(head) ? 'rest' : null;
+        if (frac && /(restant\w*|rimanent\w*|remaining|meta|half)\s+(del |of the )?(minut|ore\b|min\b|tempo|time|giorn|volt|cottura)/.test(head)) frac = null;
+        var mm = MIX.exec(head), noun = mm ? mm[1] : null, mix = null;
+        for (var i = mixes.length - 1; i >= 0 && noun; i--) if (mixes[i].noun === noun) { mix = mixes[i]; break; }
+        var named = [];   // ingredient groups named in the sentence, in order
+        var seenKeys = {};
+        items.forEach(function (it) {
+          var st = stems(it.name.en), key = st.join(',');
+          if (!st.length || seenKeys[key]) return;
+          seenKeys[key] = true;
+          if (anyStem(head, st)) named.push(st);
+        });
+        if (frac) {
+          var target = mix || (named.length ? ingEntity(named[0], at) : null) || last;
+          if (target) {
+            var f = frac === 'half' ? 0.5 : 1 - target.used;
+            if (f > 0.001 && target.parts.length) {
+              step.notes.push({
+                type: frac, what: target.noun ? { en: target.noun, it: target.noun } : null,
+                parts: target.parts.filter(function (p) { return p.g != null; }).map(function (p) { return { name: p.name, g: Math.round(p.g * f * 10) / 10, type: p.type }; })
+              });
+              target.used = frac === 'half' ? target.used + 0.5 : 1;
+            }
+            last = target;
+          }
+          var after = MIX.exec(sentence);
+          if (after) for (var q = mixes.length - 1; q >= 0; q--) if (mixes[q].noun === after[1]) { last = mixes[q]; break; }
+          return;
+        }
+        // a mixture is made: "prepare an emulsion of butter and yolks"
+        var def = noun && !mix ? new RegExp(noun + '\\s+(?:di|con|of|from)\\s+([^.;]{1,70})').exec(sentence) : null;
+        if (def) {
+          var parts = [];
+          def[1].split(/,| e | and /).forEach(function (chunk) {
+            var st = stems(chunk);
+            if (!st.length) return;
+            var it = pick(function (x) { return stems(x.name.en).some(function (w) { return st.indexOf(w) >= 0; }); }, at);
+            if (it && parts.indexOf(it) < 0) parts.push(it);
+          });
+          if (parts.length) { var m = { noun: noun, parts: parts, used: 0 }; mixes.push(m); last = m; return; }
+        }
+        // the latest thing named becomes what "it" or "half" will mean next
+        var bestPos = -1, bestEnt = null;
+        if (mix) { bestPos = sentence.indexOf(noun); bestEnt = mix; }
+        named.forEach(function (st) {
+          st.forEach(function (w) {
+            var p = sentence.search(new RegExp('(^|[^a-z])' + w));
+            if (p > bestPos) { var e = ingEntity(st, at); if (e) { bestPos = p; bestEnt = e; } }
+          });
+        });
+        if (noun && !mix && bestEnt === null) bestEnt = last;
+        if (bestEnt) last = bestEnt;
+      });
+    });
+  }
+
   function sections(text) {
     var lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
     var iIng = -1, iMeth = -1;
@@ -266,6 +362,7 @@
       else if (/riposar|riposo/.test(tx)) s.name += ' e lascia riposare';
     });
     assignItems(items, steps);
+    computeNotes(steps, items);
     return { name: name || '', items: items, steps: steps, dropped: dropped, warnings: parsed.warnings || [] };
   }
 
@@ -281,7 +378,7 @@
           return {
             id: 'step-' + (i + 1), name: T(s.name), instructions: T(s.text), signal: T(''),
             minutes: { min: s.min, target: s.target, max: s.max }, temperatureFixed: !!s.fixed, photo: s.photo,
-            items: s.items || [], uses: [], includes: []
+            items: s.items || [], notes: s.notes || [], uses: [], includes: []
           };
         })
       }]
