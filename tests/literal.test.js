@@ -70,10 +70,10 @@ test('the result is a valid recipe made of one block, with the written words', (
 
 test('step titles say what to do', () => {
   const name = s => Literal.build({ name: 'X', ingredients: ['Farina 100 g'], steps: [s] }).steps[0].name;
-  assert.strictEqual(name('Mescolate con una frusta fino a far sciogliere lo zucchero.'), 'Mescola con una frusta');
-  assert.strictEqual(name('Per preparare il panettone iniziate a realizzare il primo impasto.'), 'Inizia a realizzare il primo impasto');
-  assert.strictEqual(name('Coprite con un canovaccio e lasciate riposare 20 minuti.'), 'Copri con un canovaccio');
-  assert.strictEqual(name('Date una forma sferica, trasferitelo in una ciotola.'), 'Dai una forma sferica');
+  assert.strictEqual(name('Mescolate con una frusta fino a far sciogliere lo zucchero.'), 'Mescola gli ingredienti');
+  assert.strictEqual(name('Per preparare il panettone iniziate a realizzare il primo impasto.'), 'Mescola gli ingredienti');
+  assert.strictEqual(name('Coprite con un canovaccio e lasciate riposare 20 minuti.'), "Copri l'impasto");
+  assert.strictEqual(name('Date una forma sferica, trasferitelo in una ciotola.'), "Forma l'impasto");
   assert.strictEqual(name('Mix the flour and water until smooth.'), 'Mix the flour and water until smooth');
 });
 
@@ -83,11 +83,20 @@ test('each step lists only the ingredients it uses, and a lone number before "e"
     'Aggiungete il sale e impastate.',
     'Lasciate lievitare 2 ore.'] });
   const names = i => d.steps[i].items.map(x => x.name.en).sort().join(',');
-  assert.strictEqual(names(0), 'Acqua,Farina,Zucchero');
-  assert.strictEqual(names(1), 'Sale');
-  assert.strictEqual(names(2), '');
+  assert.strictEqual(d.steps.length, 1);   // no break between the steps: one step
+  assert.strictEqual(names(0), 'Acqua,Farina,Sale,Zucchero');
   assert.ok(!/zucchero 1 e/.test(d.steps[0].text));
   assert.ok(/zucchero e unite/.test(d.steps[0].text));
+});
+
+test('a step with no written wait joins the next one', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['Farina 100 g', 'Acqua 60 g'], steps: [
+    'Versate l acqua nella ciotola.', 'Aggiungete la farina e mescolate.', 'Lasciate lievitare 2 ore.', 'Infornate per 40 minuti.'] });
+  assert.strictEqual(d.steps.length, 2);
+  assert.ok(/acqua nella ciotola\.\nAggiungete la farina/.test(d.steps[0].text));
+  assert.strictEqual(d.steps[0].target, 120);
+  assert.strictEqual(d.steps[1].target, 40);
+  assert.strictEqual(d.steps[0].name, 'Versa gli ingredienti e lascia lievitare');
 });
 
 console.log(passed + ' test passati');

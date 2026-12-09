@@ -48,6 +48,29 @@
     if (!v) v = m[2] === 'ate' ? m[1] + 'a' : m[2] === 'ete' ? m[1] + 'i' : m[1] + 'isci';
     return v.charAt(0).toUpperCase() + v.slice(1);
   }
+  // A general title for the common actions: "Mescola gli ingredienti" rather than the first words of the sentence.
+  function generalTitle(verb, text) {
+    var v = verb.toLowerCase(), tx = norm(text);
+    if (/^(mescola|sciogli|monta|frulla|emulsiona)$/.test(v)) return 'Mescola gli ingredienti';
+    if (/^(unisci|aggiungi|versa|incorpora)$/.test(v)) return verb + ' gli ingredienti';
+    if (/^(inizia|comincia|prepara|realizza|stacca|prendi)$/.test(v) && /impast|mescol|planetaria|aggiung/.test(tx)) return 'Mescola gli ingredienti';
+    if (/^(impasta|lavora|incordi)/.test(v)) return 'Impasta';
+    if (v === 'lascia') {
+      if (/inforn|cuoc|cottura/.test(tx)) return /raffredd/.test(tx) ? 'Cuoci e lascia raffreddare' : 'Cuoci';
+      if (/lievit/.test(tx)) return 'Lascia lievitare';
+      if (/raffredd/.test(tx)) return 'Lascia raffreddare';
+      if (/riposar|riposo/.test(tx)) return 'Lascia riposare';
+      return null;
+    }
+    if (/^(copri)$/.test(v)) return /lievit/.test(tx) ? 'Copri e lascia lievitare' : "Copri l'impasto";
+    if (/^(dai|forma|arrotonda|sagoma|pirla)$/.test(v)) return "Forma l'impasto";
+    if (/^(trasferisci|sposta)$/.test(v)) return "Trasferisci l'impasto";
+    if (/^(inforna|cuoci)$/.test(v)) return 'Cuoci';
+    if (v === 'sforna') return 'Sforna';
+    if (/^(scalda|accendi|preriscalda)$/.test(v) && /forno/.test(tx)) return 'Scalda il forno';
+    if (/^(dividi|preleva|taglia|pesa)$/.test(v) && /impast/.test(tx)) return "Dividi l'impasto";
+    return null;
+  }
   function stepName(text) {
     var first = (text.split(/(?<=[.!?])\s/)[0] || text).replace(/[.!?]+$/, '');
     var ws = first.split(/\s+/), at = -1, verb = null;
@@ -55,7 +78,8 @@
       var v = imperative(ws[i]);
       if (v && (ws[i].length > 4 || IRREG[ws[i].toLowerCase()])) { at = i; verb = v; break; }
     }
-    var phrase;
+    var phrase, gen = verb ? generalTitle(verb, text) : null;
+    if (gen) return gen;
     if (verb) {
       var rest = ws.slice(at + 1).join(' ');
       var cut = rest.search(STOP);
@@ -190,6 +214,26 @@
     var steps = kept.map(function (txt, k) {
       var w = waitOf(txt);
       return { text: txt, name: stepName(txt), min: w.min, target: w.target, max: w.max, written: w.written, fixed: /\d{2,3}\s*(°|º|gradi|degrees)/i.test(txt), photo: photoOf(txt) };
+    });
+    // no written time after a step means no break before the next one: both are one step
+    var merged = [];
+    steps.forEach(function (s) {
+      var prev = merged[merged.length - 1];
+      if (prev && !prev.written) {
+        prev.text += '\n' + s.text;
+        prev.min = s.min; prev.target = s.target; prev.max = s.max; prev.written = s.written;
+        prev.fixed = prev.fixed || s.fixed;
+        if (s.written) prev.photo = s.photo;
+      } else merged.push(s);
+    });
+    steps = merged;
+    // a long wait is part of the title: "Impasta e lascia lievitare"
+    steps.forEach(function (s) {
+      var tx = norm(s.text);
+      if (!s.written || s.target < 60 || /lievit|riposa|raffredd|cuoc|inforn|notte/.test(norm(s.name))) return;
+      if (/inforn|cottura/.test(tx)) return;
+      if (/lievit/.test(tx)) s.name += ' e lascia lievitare';
+      else if (/riposar|riposo/.test(tx)) s.name += ' e lascia riposare';
     });
     assignItems(items, steps);
     return { name: name || '', items: items, steps: steps, dropped: dropped, warnings: parsed.warnings || [] };

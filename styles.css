@@ -246,3 +246,5 @@ body.t-bur .lane .bar { background: #FF9A3C; }
 .litrow .lt { margin: 8px 0 0; font-size: 13px; color: var(--soft); line-height: 1.4; }
 .litrow .x { border: 0; background: none; font-size: 22px; color: var(--soft); }
 .litrow input[type=text] { min-width: 0; width: 100%; box-sizing: border-box; }
+
+.howbody p, .litrow .lt { white-space: pre-line; }
