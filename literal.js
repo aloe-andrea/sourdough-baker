@@ -17,6 +17,7 @@
   function cleanText(s) {
     return String(s || '').replace(/[ \t]+/g, ' ')
       .replace(/\s\d{1,2}(?=\s*(?:[.,;:!?)]|$))/g, '')
+      .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé])\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w; })
       .replace(/\s+([.,;:!?])/g, '$1')
       .replace(/\s{2,}/g, ' ').trim();
   }
@@ -103,6 +104,48 @@
     return 'impasto';
   }
 
+  // ---------- which ingredients a step uses ----------
+  var SKIP = /^(di|del|della|dei|delle|degli|dello|al|alla|con|per|una|uno|the|and|of|temperatura|ambiente|rinfrescato|rinfrescata|volte|nell|arco|giornata|morbido|morbida|fino|fine|fresco|fresca|biologico|biologica|semolato|sultanina|circa|tre|come|scritto)$/;
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function stems(name) {
+    var out = [];
+    norm(name).replace(/\([^)]*\)/g, ' ').split(/[^a-z]+/).forEach(function (w) {
+      if (w.length >= 4 && !SKIP.test(w)) out.push(w.slice(0, 5));
+    });
+    return out;
+  }
+  // each ingredient goes to the step that uses it: the step that writes its weight next to its name (a few
+  // percent off is fine), or, when the recipe never writes that weight, the step that names it with an action
+  // ("add", "mix"). The same ingredient written twice (flour for two doughs) goes to the first and then the
+  // second step that fits. An ingredient no step uses stays only in the full list.
+  var ACTION = /(aggiung|unit[ei]|unisc|vers|incorpor|mescol|mett|add\b|pour|mix|combin|cospargh|condit|salat|bagn|spennell|ungete|infarin|stendete|sciogl)/;
+  function assignItems(items, steps) {
+    var texts = steps.map(function (s) { return norm(s.text); });
+    steps.forEach(function (s) { s.items = []; });
+    var seen = {};
+    function written(tx, st) {   // weights written in the text right before the ingredient name
+      var out = [], re = new RegExp('(\\d+(?:[.,]\\d+)?)\\s*(?:g|gr|grammi)\\s*(?:di |d\'|del |della |dei )?(?:[a-z]+ ){0,2}(?:' + st.join('|') + ')', 'g'), m;
+      while ((m = re.exec(tx))) out.push(parseFloat(m[1].replace(',', '.')));
+      return out;
+    }
+    items.forEach(function (it) {
+      var st = stems(it.name.en);
+      if (!st.length) return;
+      var key = st.join(','), best = -1, bestScore = 0, anyWritten = false;
+      texts.forEach(function (tx) { if (written(tx, st).length) anyWritten = true; });
+      texts.forEach(function (tx, i) {
+        if (seen[key + '#' + i]) return;
+        var named = st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); });
+        if (!named) return;
+        var score = 0;
+        if (it.g != null && written(tx, st).some(function (n) { return Math.abs(n - it.g) <= Math.max(1, it.g * 0.1); })) score = 4;
+        else if (!anyWritten && ACTION.test(tx)) score = 1;
+        if (score > bestScore) { best = i; bestScore = score; }
+      });
+      if (best >= 0) { seen[key + '#' + best] = true; steps[best].items.push(it); }
+    });
+  }
+
   function sections(text) {
     var lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
     var iIng = -1, iMeth = -1;
@@ -136,13 +179,19 @@
     var T = function (s) { return { en: s, it: s }; };
     var items = ings.map(function (x) {
       var o = { name: T(x.name), type: x.type || 'other' };
-      if (x.g > 0) o.g = x.g; else o.qty = { en: 'as written', it: 'come scritto' };
+      if (x.g > 0) o.g = x.g;
+      else {
+        var line = (ingLines || []).filter(function (l) { return l.toLowerCase().indexOf(String(x.name).toLowerCase().slice(0, 12)) === 0; })[0] || '';
+        var left = line.slice(String(x.name).length).replace(/^[\s:,-]+/, '').trim() || line.replace(/^\D*?(\d.*)$/, '$1').trim();
+        o.qty = left ? { en: left, it: left } : { en: 'as written', it: 'come scritto' };
+      }
       return o;
     });
     var steps = kept.map(function (txt, k) {
       var w = waitOf(txt);
       return { text: txt, name: stepName(txt), min: w.min, target: w.target, max: w.max, written: w.written, fixed: /\d{2,3}\s*(°|º|gradi|degrees)/i.test(txt), photo: photoOf(txt) };
     });
+    assignItems(items, steps);
     return { name: name || '', items: items, steps: steps, dropped: dropped, warnings: parsed.warnings || [] };
   }
 
@@ -158,7 +207,7 @@
           return {
             id: 'step-' + (i + 1), name: T(s.name), instructions: T(s.text), signal: T(''),
             minutes: { min: s.min, target: s.target, max: s.max }, temperatureFixed: !!s.fixed, photo: s.photo,
-            uses: i === 0 ? ['main'] : [], includes: []
+            items: s.items || [], uses: [], includes: []
           };
         })
       }]

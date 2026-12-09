@@ -77,4 +77,17 @@ test('step titles say what to do', () => {
   assert.strictEqual(name('Mix the flour and water until smooth.'), 'Mix the flour and water until smooth');
 });
 
+test('each step lists only the ingredients it uses, and a lone number before "e" is a photo number', () => {
+  const d = Literal.build({ name: 'X', ingredients: ['Farina 500 g', 'Acqua 300 g', 'Sale 10 g', 'Zucchero 40 g'], steps: [
+    'Sciogliete 300 g di acqua con lo zucchero 1 e unite 500 g di farina.',
+    'Aggiungete il sale e impastate.',
+    'Lasciate lievitare 2 ore.'] });
+  const names = i => d.steps[i].items.map(x => x.name.en).sort().join(',');
+  assert.strictEqual(names(0), 'Acqua,Farina,Zucchero');
+  assert.strictEqual(names(1), 'Sale');
+  assert.strictEqual(names(2), '');
+  assert.ok(!/zucchero 1 e/.test(d.steps[0].text));
+  assert.ok(/zucchero e unite/.test(d.steps[0].text));
+});
+
 console.log(passed + ' test passati');

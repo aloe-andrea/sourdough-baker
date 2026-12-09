@@ -346,7 +346,7 @@
           durata: { min: s.minutes.min, target: s.minutes.target, max: s.minutes.max },
           sensibileTemperatura: !s.temperatureFixed, foto: s.photo || 'pane',
           istruzioni: fmt(s.instructions), segnale: fmt(s.signal),
-          stimato: !!s.estimated, grammi: lines(s.uses, s.includes)
+          stimato: !!s.estimated, grammi: lines(s.uses, s.includes).concat(items({ ingredients: s.items || [] }))
         };
         steps.push(step);
         return step;

@@ -617,7 +617,11 @@
       var nm = document.createElement('input'); nm.type = 'text'; nm.value = s.name; nm.addEventListener('input', function () { s.name = nm.value; });
       head.appendChild(nm);
       var del = txt('button', 'x', '×'); del.type = 'button'; del.setAttribute('aria-label', 'Remove');
-      del.addEventListener('click', function () { LIT.steps.splice(i, 1); renderLit(); });
+      del.addEventListener('click', function () {
+        var gone = LIT.steps.splice(i, 1)[0], keep = LIT.steps[Math.max(0, i - 1)];
+        if (keep && gone && gone.items) keep.items = (keep.items || []).concat(gone.items);   // its ingredients are not lost
+        renderLit();
+      });
       head.appendChild(del); row.appendChild(head);
       var w = el_('div', 'lw'); w.appendChild(txt('span', '', t('lit.wait')));
       w.appendChild(numInput(s.target, function (v) {
