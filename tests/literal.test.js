@@ -68,4 +68,13 @@ test('the result is a valid recipe made of one block, with the written words', (
   assert.strictEqual(r.recipe.blocks[0].steps[0].instructions.it, d.steps[0].text);
 });
 
+test('step titles say what to do', () => {
+  const name = s => Literal.build({ name: 'X', ingredients: ['Farina 100 g'], steps: [s] }).steps[0].name;
+  assert.strictEqual(name('Mescolate con una frusta fino a far sciogliere lo zucchero.'), 'Mescola con una frusta');
+  assert.strictEqual(name('Per preparare il panettone iniziate a realizzare il primo impasto.'), 'Inizia a realizzare il primo impasto');
+  assert.strictEqual(name('Coprite con un canovaccio e lasciate riposare 20 minuti.'), 'Copri con un canovaccio');
+  assert.strictEqual(name('Date una forma sferica, trasferitelo in una ciotola.'), 'Dai una forma sferica');
+  assert.strictEqual(name('Mix the flour and water until smooth.'), 'Mix the flour and water until smooth');
+});
+
 console.log(passed + ' test passati');

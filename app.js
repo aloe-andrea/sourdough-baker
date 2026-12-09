@@ -450,8 +450,10 @@
     show('ai');
   }
 
+  function paintFollow() { $('#followSub').textContent = t(S.followLit !== false ? 'imp.followSub' : 'imp.followOff'); }
   function openImport() {
     $('#importMsg').innerHTML = '';
+    $('#followLit').checked = S.followLit !== false; paintFollow();
     var r = currentRecipe();
     $('#impTitle').textContent = t(r ? 'st.titleHave' : 'st.titleNone');
     $('#impSub').textContent = t(r ? 'st.subHave' : 'st.subNone');
@@ -1412,7 +1414,7 @@
     });
     $('#recipeText').addEventListener('input', paintReadButton);
     $('#followLit').checked = S.followLit !== false;
-    $('#followLit').addEventListener('change', function (e) { S.followLit = e.target.checked; save(); });
+    $('#followLit').addEventListener('change', function (e) { S.followLit = e.target.checked; save(); paintFollow(); });
     $('#litSave').addEventListener('click', saveLit);
     $('#litBack').addEventListener('click', function () { LIT = null; goBack(); });
     $('#lastBtn').addEventListener('click', function () { afterPick(); });

@@ -32,16 +32,44 @@
     return out;
   }
 
-  function words(s, n) {
-    var w = s.split(/\s+/);
-    return w.length > n ? w.slice(0, n).join(' ') + '…' : s;
+  // A short title that says what to do: the first action of the step ("Mescolate con una frusta fino a..."
+  // becomes "Mescola con una frusta"). Italian "voi" commands are turned into "tu" commands; other
+  // languages keep the first words of the sentence.
+  var IRREG = { date: 'Dai', fate: 'Fai', coprite: 'Copri', scoprite: 'Scopri', aprite: 'Apri', servite: 'Servi', partite: 'Parti', sentite: 'Senti' };
+  var STOP = /(,|;|:|\(| fino | finch[eé] | per circa | per almeno | in modo | cos[iì] | quando | non appena | dopodich[eé] | poi | mentre | nel frattempo | utilizzando | aiutandovi )/i;
+  function imperative(w) {
+    var low = w.toLowerCase().replace(/[.,;:!?]+$/, '');
+    if (IRREG[low]) return IRREG[low];
+    var m = low.match(/^(.+?)(ate|ete|ite)(lo|la|li|le|ne|ci|gli|vi)?$/);
+    if (!m || m[1].length < 2) return null;
+    var base = low.slice(0, low.length - (m[3] ? m[3].length : 0));
+    var v = IRREG[base];
+    if (!v) v = m[2] === 'ate' ? m[1] + 'a' : m[2] === 'ete' ? m[1] + 'i' : m[1] + 'isci';
+    return v.charAt(0).toUpperCase() + v.slice(1);
   }
-
   function stepName(text) {
-    var first = text.split(/(?<=[.!?])\s/)[0] || text;
-    first = first.replace(/^(per [^,]{0,60},\s*)/i, '').replace(/^(poi|quindi|dopodich[eé]|a questo punto|nel frattempo)[, ]+/i, '');
-    first = first.charAt(0).toUpperCase() + first.slice(1);
-    return words(first.replace(/[.:;,]+$/, ''), 6);
+    var first = (text.split(/(?<=[.!?])\s/)[0] || text).replace(/[.!?]+$/, '');
+    var ws = first.split(/\s+/), at = -1, verb = null;
+    for (var i = 0; i < ws.length && i < 14; i++) {
+      var v = imperative(ws[i]);
+      if (v && (ws[i].length > 4 || IRREG[ws[i].toLowerCase()])) { at = i; verb = v; break; }
+    }
+    var phrase;
+    if (verb) {
+      var rest = ws.slice(at + 1).join(' ');
+      var cut = rest.search(STOP);
+      if (cut >= 0) rest = rest.slice(0, cut);
+      rest = rest.replace(/^poi /i, '');
+      var rw = rest.split(/\s+/), ae = -1;
+      rw.forEach(function (x, k) { if (ae < 0 && k > 0 && /^e$/i.test(rw[k - 1]) && imperative(x)) ae = k - 1; });
+      if (ae >= 0) rest = rw.slice(0, ae).join(' ');
+      phrase = (verb + ' ' + rest).trim();
+    } else {
+      phrase = first.split(STOP)[0].trim() || first;
+      phrase = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+    }
+    var w = phrase.split(/\s+/);
+    return w.length > 7 ? w.slice(0, 7).join(' ') : phrase;
   }
 
   // minutes of waiting written in a step: [min, target, max]
