@@ -27,6 +27,15 @@
       .replace(/\s{2,}/g, ' ').trim();
   }
 
+  function tidyIng(l) {
+    l = String(l || '').replace(/\s+/g, ' ').trim();
+    var m = /^([^\d\s].*?[^\d\s])\s+(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|kg|ml|l|cl|dl|litri|litro)\b\.?\s*(.*)$/i.exec(l);
+    if (!m) return l;
+    var rest = m[4].replace(/^[,;:\s-]+/, '').replace(/[.,;\s]+$/, '');
+    if (!rest) return l;
+    return m[1] + ' (' + rest.replace(/[()]/g, '') + ') ' + m[2] + ' ' + m[3];
+  }
+
   // lines that continue the sentence of the line before (a page cut in the middle of a step)
   function mergeLines(lines) {
     var out = [];
@@ -43,9 +52,18 @@
   // languages keep the first words of the sentence.
   var IRREG = { date: 'Dai', fate: 'Fai', coprite: 'Copri', scoprite: 'Scopri', aprite: 'Apri', servite: 'Servi', partite: 'Parti', sentite: 'Senti' };
   var STOP = /(,|;|:|\(| fino | finch[eé] | per circa | per almeno | in modo | cos[iì] | quando | non appena | dopodich[eé] | poi | mentre | nel frattempo | utilizzando | aiutandovi )/i;
+  var WE = { mettiamo: 'Metti', aggiungiamo: 'Aggiungi', copriamo: 'Copri', cuociamo: 'Cuoci', uniamo: 'Unisci', diamo: 'Dai', facciamo: 'Fai',
+    prendiamo: 'Prendi', spegniamo: 'Spegni', accendiamo: 'Accendi', scegliamo: 'Scegli', stendiamo: 'Stendi', dividiamo: 'Dividi', sciogliamo: 'Sciogli',
+    rompiamo: 'Rompi', riponiamo: 'Riponi', togliamo: 'Togli', scoliamo: 'Scola', possiamo: null, siamo: null, abbiamo: null, vogliamo: null,
+    dobbiamo: null, andiamo: null, vediamo: null, sappiamo: null, "facciamo": 'Fai' };
   function imperative(w) {
     var low = w.toLowerCase().replace(/[.,;:!?]+$/, '');
     if (IRREG[low]) return IRREG[low];
+    if (Object.prototype.hasOwnProperty.call(WE, low)) return WE[low];
+    if (/iamo$/.test(low) && low.length > 6) {
+      var root = low.slice(0, -4), v2 = /(c|g|sc)$/.test(root) ? root + 'ia' : root + 'a';
+      return v2.charAt(0).toUpperCase() + v2.slice(1);
+    }
     var m = low.match(/^(.+?)(ate|ete|ite)(lo|la|li|le|ne|ci|gli|vi)?$/);
     if (!m || m[1].length < 2) return null;
     var base = low.slice(0, low.length - (m[3] ? m[3].length : 0));
@@ -56,7 +74,7 @@
   // A general title for the common actions: "Mescola gli ingredienti" rather than the first words of the sentence.
   function generalTitle(verb, text) {
     var v = verb.toLowerCase(), tx = norm(text);
-    if (/^(mescola|sciogli|monta|frulla|emulsiona)$/.test(v)) return 'Mescola gli ingredienti';
+    if (/^(mescola|sciogli|monta|frulla|emulsiona|metti)$/.test(v)) return 'Mescola gli ingredienti';
     if (/^(unisci|aggiungi|versa|incorpora)$/.test(v)) return verb + ' gli ingredienti';
     if (/^(inizia|comincia|prepara|realizza|stacca|prendi)$/.test(v) && /impast|mescol|planetaria|aggiung/.test(tx)) return 'Mescola gli ingredienti';
     if (/^(impasta|lavora|incordi)/.test(v)) return 'Impasta';
@@ -144,7 +162,7 @@
   function stems(name) {
     var out = [];
     norm(name).replace(/\([^)]*\)/g, ' ').split(/[^a-z]+/).forEach(function (w) {
-      if (w.length >= 4 && !SKIP.test(w)) out.push(w.slice(0, 5));
+      if (w.length >= 4 && !SKIP.test(w)) out.push(w.length === 4 && /[ao]$/.test(w) ? w.slice(0, 3) : w.slice(0, 5));
     });
     return out;
   }
@@ -152,7 +170,7 @@
   // percent off is fine), or, when the recipe never writes that weight, the step that names it with an action
   // ("add", "mix"). The same ingredient written twice (flour for two doughs) goes to the first and then the
   // second step that fits. An ingredient no step uses stays only in the full list.
-  var ACTION = /(aggiung|unit[ei]|unisc|vers|incorpor|mescol|mett|add\b|pour|mix|combin|cospargh|condit|salat|bagn|spennell|ungete|infarin|stendete|sciogl)/;
+  var ACTION = /(uniam|mettiam|mescoliam|incorporiam|aggiungiam|versiam|sciogliam|impastiam|lavoriam|aggiung|unit[ei]|unisc|vers|incorpor|mescol|mett|add\b|pour|mix|combin|cospargh|condit|salat|bagn|spennell|ungete|infarin|stendete|sciogl)/;
   function assignItems(items, steps) {
     var texts = steps.map(function (s) { return norm(s.text); });
     steps.forEach(function (s) { s.items = []; });
@@ -332,7 +350,8 @@
       if (TAIL.test(stepLines[i])) { dropped = stepLines.slice(i); break; }
       kept.push(stepLines[i]);
     }
-    var parsed = RI.parseText('Ingredienti\n' + (ingLines || []).join('\n'));
+    ingLines = (ingLines || []).map(tidyIng);
+    var parsed = RI.parseText('Ingredienti\n' + ingLines.join('\n'));
     var ings = (parsed.recipe && parsed.recipe.ingredients) || [];
     var T = function (s) { return { en: s, it: s }; };
     var items = ings.map(function (x) {
