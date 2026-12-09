@@ -135,7 +135,7 @@ test('working time is not a wait, the optional box keeps its ingredients out of 
 test('ingredient lines with a note after the unit are read, and "we" steps get titles and ingredients', () => {
   const d = Literal.build({ name: 'Brioche', ingredients: ['farina 500 g metà 00 e metà manitoba', 'latte 250  ml tiepido', 'uova 1', 'sale fino 10 g'], steps: [
     'In una ciotola mettiamo la farina con il sale e diamo una mescolata.', 'In un altra ciotola uniamo il latte e l uovo.', 'Lasciamo lievitare per circa 2 ore.',
-    'Trascorso il tempo, diamo la forma al nostro impasto. Possiamo preparare delle trecce.'] });
+    'Trascorso il tempo, diamo la forma al nostro impasto e lasciamo lievitare ancora per 20 minuti. Possiamo preparare delle trecce.'] });
   assert.deepStrictEqual(d.items.map(i => i.g || 0), [500, 250, 0, 10]);
   assert.strictEqual(d.items[2].qty.it, '1 pz');
   assert.strictEqual(d.steps[0].name, 'Mescola gli ingredienti e lascia lievitare');

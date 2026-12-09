@@ -338,6 +338,9 @@
       Object.keys(text || {}).forEach(function (l) { o[l] = String(text[l]).replace(/\{w:(\d+(?:\.\d+)?)\}/g, function (m, n) {
           var was = Calc.formatG(+n), now = Calc.formatG(Math.round(+n * scale));
           return was === now ? was : was + ' (= ' + now + ')';
+        }).replace(/\{wr:(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)\}/g, function (m, x, y) {
+          var a2 = Math.round(+x * scale), b2 = Math.round(+y * scale);
+          return (+x === a2 && +y === b2) ? x + '-' + y + ' g' : x + '-' + y + ' g (= ' + a2 + '-' + b2 + ' g)';
         }).replace(/\{g:(\d+)\}/g, function (m, n) { return Calc.formatG(Math.round(+n * scale)); }); });
       return o;
     }

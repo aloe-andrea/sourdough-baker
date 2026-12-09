@@ -10,7 +10,7 @@
 
   var HEAD_ING = /^\s*(ingredienti|ingredients|ingrediënten)\b/i;
   var HEAD_METHOD = /^\s*(preparazione|procedimento|metodo|method|instructions|directions|istruzioni|come si prepara|how to make)\b/i;
-  var TAIL = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|consiglio|consigli|nota\b|note\b|conservazione|if you like|if you prefer|optional|tip\b|tips\b|notes?\b|storage|store\b|storing\b|variations?\b|why (?:the|do|does|is|we)\b|buon appetito|serving and storage|serving suggestions|storage and|freezing|make[- ]ahead|to freeze|can be stored)/i;
+  var TAIL = /^\s*(se volete|se preferite|se desiderate|se vuoi|in alternativa|facoltativ|opzional|consiglio|consigli|nota\b|note\b|conservazione|if you like|if you prefer|optional|tip\b|tips\b|notes?\b|storage|store\b|storing\b|variations?\b|why (?:the|do|does|is|we)\b|buon appetito|serving and storage|serving suggestions|storage and|freezing|make[- ]ahead|to freeze|can be stored|don.?t have|do you|have you|looking for|wondering|love making|join |watch |bake it better|for more|learn how|read our|check out)/i;
   var NIGHT = /(tutta la notte|per una notte|overnight|per tutta la notte)/i;
 
   // photo numbers such as " 3 ." or " 12 ," that some recipe sites leave in the text
@@ -18,9 +18,9 @@
   function cleanOnce(s) {
     s = String(s || '').replace(/omogena(?![a-z])/gi, 'omogenea');
     return String(s || '').replace(/[ \t]+/g, ' ')
-      .replace(/(\S+)\s(\d{1,2})(?=\s*(?:[.,;!?)]|:(?!\d)|$))/g, function (m, w) { return /^\(?(step|steps|passo|fase|punto|nota|note|see|vedi|gas|th|thermostat|mark|gaz)$/i.test(w) ? m : w; })
+      .replace(/(\S+)\s(\d{1,2})(?=\s*(?:[.,;!?)]|:(?!\d)|$))/g, function (m, w, n) { if (/^0+$/.test(n)) return m; return /^\(?(step|steps|passo|fase|punto|nota|note|see|vedi|gas|th|thermostat|mark|gaz|through|thru|bis|und)$/i.test(w) ? m : w; })
       .replace(/(\S+)\s(\d{1,2})(?=\s+(?:per|a|da)\s+[a-zà-ù]+(?:are|ere|ire|arlo|erlo|irlo|arla|erla|irla|arli|arle|arsi|ersi)(?:[\s.,;:]|$))/gi, function (m, w) { return /^(tra|fra|da|dai|di|circa|a|ogni|dopo|altri|altre)$/i.test(w) ? m : w; })
-      .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé]|fino|in|lo|la|il|aggiungendo|con|si|che)\s)/gi, function (m, w, n) { return /^(tra|fra|da|dai|di|circa|a|per|con|ogni|and|or|to)$/i.test(w) ? m : w; })
+      .replace(/(\S+)\s(\d{1,2})(?=\s+(?:e|ed|o|poi|quindi|dopodich[eé]|fino|in|lo|la|il|aggiungendo|con|si|che)\s)/gi, function (m, w, n, off, str) { var nx = str.slice(off + m.length, off + m.length + 16); if (/^0+$/.test(n) || /^\s+(?:e|o|ed)\s+(?:i |il |la |le |gli )?\d/.test(nx)) return m; return /^(tra|fra|da|dai|di|in|i|il|la|le|gli|lo|un|una|circa|a|per|con|ogni|and|or|to)$/i.test(w) ? m : w; })
       .replace(/(\S+)\s(\d{1,2})(?=\s+[a-zàèéìòù]+(?:ate|ete|ite)(?:lo|la|li|le|ne|ci|gli|vi)?[\s.,;:])/gi, function (m, w, n, off, str) {
         var nx = str.slice(off + m.length).trim().split(/[\s.,;:]/)[0].toLowerCase();
         return /^(patate|frittate|crostate|serate|giornate|annate|spatolate|cucchiaiate|forchettate)$/.test(nx) || /^(tra|fra|da|dai|di|circa|a)$/i.test(w) ? m : w;
@@ -31,14 +31,18 @@
 
   var SIDE = /(\bbath\b|\blye\b|per la cottura in acqua|for brushing|for dusting|for greasing|for the pan|per spennellare|per ungere|per spolverare|per la teglia|per lo stampo|for sprinkling|for topping|topping|for the glaze|for glazing|\bglaze\b|\bicing\b|frosting|glassa|for serving|per servire|per decorare|for decorating|garnish)/i;
   function tidyIng(l) {
-    l = String(l || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').replace(/\*+/g, '').trim();
+    l = String(l || '').replace(/\[[^\]]*\]/g, '').replace(/(\d)\s*([\u00bd\u00bc\u00be\u2153\u2154])/g, '$1 $2').replace(/\u00bd/g, '1/2').replace(/\u00bc/g, '1/4').replace(/\u00be/g, '3/4').replace(/\u2153/g, '1/3').replace(/\u2154/g, '2/3');
+    l = l.replace(/\s+/g, ' ').replace(/\*+/g, '').trim();
+    l = l.replace(/\(([^()]*?)\s*\(([^()]*\d\s*(?:g|ml|kg)[^()]*)\)\s*\)/i, '($2), $1');
     l = l.replace(/\(([^)]*?)[;,\/]\s*(\d+(?:[.,]\d+)?\s*(?:g|ml|gr))\s*\)/i, '($2)').replace(/\((\d+(?:[.,]\d+)?\s*(?:g|ml|gr))\s*[\/;,][^)]*\)/i, '($1)');
     var br = /\(\s*(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|ml|kg)?\s*(?:to|-|\u2013|or)?\s*(?:(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|ml|kg))?\s*\)/i.exec(l);
     if (br && (br[2] || br[4])) {
       var before = l.slice(0, br.index).trim(), after = l.slice(br.index + br[0].length).trim();
       var unit = (br[4] || br[2]).toLowerCase(), v1 = parseFloat(br[1].replace(',', '.')), v2 = br[3] ? parseFloat(br[3].replace(',', '.')) : null;
       var w = v2 != null ? Math.round((v1 + v2) / 2 * 10) / 10 : v1;
-      var nameSrc = /^\d/.test(before) || !before ? after : before + (after ? ' ' + after : '');
+      var qtyHead = /^[\d\s\/.,]+(?:(?:to|and|plus|-)\s*[\d\s\/.,]*)?(?:cups?|tablespoons?|teaspoons?|tbsp|tsp|ounces?|oz|pounds?|lbs?|sticks?|cloves?|cans?|packages?|packets?)?\b(?:\s*plus\s+[\d\s\/]+\s*(?:tablespoons?|teaspoons?|tbsp|tsp))?\s*/i;
+      var inner = /^\d/.test(before) ? before.replace(qtyHead, '').trim() : '';
+      var nameSrc = inner.length >= 3 ? inner + (after ? ', ' + after.replace(/^[,;]\s*/, '') : '') : (/^\d/.test(before) || !before ? after : before + (after ? ' ' + after : ''));
       nameSrc = nameSrc.replace(/^(?:of\s+|di\s+|d')/i, '').split(/\s+or\s+(?=\d)/i)[0].replace(/\s+or\s+\d.*$/i, '');
       var parts = nameSrc.split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
       if (nm) return nm + (nt ? ' (' + nt.replace(/[()]/g, '') + ')' : '') + ' ' + w + ' ' + unit;
@@ -51,15 +55,16 @@
   }
 
   // a line with a quantity but no weight ("1 tuorlo", "un pizzico di sale", "sale q.b.", "1 tablespoon honey")
-  var QTY = '(?:\\d+(?:[.,]\\d+)?(?:\\s+(?:and\\s+)?\\d+\\/\\d+)?(?:\\s*(?:to|a|-)\\s*\\d+(?:[.,]\\d+)?)?|\\d+\\/\\d+|un|una|uno|mezzo|mezza|half|a|one|two|three)';
+  var QTY = '(?:(?:\\d+(?:[.,]\\d+)?(?:\\s+(?:and\\s+)?\\d+\\/\\d+)?|\\d+\\/\\d+)(?:\\s*(?:to|a|-)\\s*(?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+))?|un|una|uno|mezzo|mezza|half|a|one|two|three)';
   var UNITW = '(?:pizzico|pizzichi|bustina|bustine|cubetto|cubetti|cucchiaio|cucchiai|cucchiaino|cucchiaini|tazza|tazze|cup|cups|tablespoons?|teaspoons?|tbsp|tsp|stick|sticks|pinch|spicchio|spicchi|rametto|rametti|foglia|foglie|fetta|fette|noce|ciuffo|bicchiere|bicchieri)';
   function looseItem(line) {
     var s = String(line || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim(), qty = '', name = s, m;
-    if ((m = /^(.+?)\s*[,(]?\s*(q\.?\s?b\.?|quanto basta|to taste|as needed)\)?\.?$/i.exec(s))) { name = m[1]; qty = m[2]; }
+    if (!/^\d/.test(s) && (m = /^(.+?)\s*[,(]?\s*(q\.?\s?b\.?|quanto basta|to taste|as needed)\)?\.?$/i.exec(s))) { name = m[1]; qty = m[2]; }
     else if ((m = new RegExp('^(' + QTY + '(?:\\s+' + UNITW + ')?)\\s+(?:(?:di|d\'|of)\\s*)?(.{2,})$', 'i').exec(s))) { qty = m[1]; name = m[2]; }
     else if ((m = new RegExp('^(.{2,}?)\\s+(' + QTY + '\\s+' + UNITW + ')$', 'i').exec(s))) { name = m[1]; qty = m[2]; }
     else if ((m = /^(handful|pinch|dash|knob|splash|bunch|pizzico|manciata|ciuffo|noce)\s+(?:of\s+|di\s+)?(.{2,})$/i.exec(s))) { qty = m[1]; name = m[2]; }
-    else if (!/\d/.test(s) && !/:\s*$/.test(s) && s.length <= 50 && !/^(for the|for a|per la|per il|per i|pour|f\u00fcr|ingredients?)\b/i.test(s)) { qty = ''; name = s; }
+    else if ((m = /^(.{2,}?)\s+(\d+)\s+([a-z\u00e0-\u00f9].{1,40})$/i.exec(s))) { name = m[1] + ', ' + m[3]; qty = m[2] + ' pz'; }
+    else if (!/\d/.test(s) && !/:\s*$/.test(s) && s.length <= 90 && !/^(for the|for a|per la|per il|per i|pour|f\u00fcr|ingredients?)\b/i.test(s)) { qty = ''; name = s; }
     else return null;
     var parts = name.split(/\s*,\s*/), nm = parts.shift().trim(), nt = parts.join(', ').trim();
     if (!nm || /^\d/.test(nm)) return null;
@@ -86,7 +91,7 @@
   var STOP = /(,|;|:|\(| fino | finch[eé] | per circa | per almeno | in modo | cos[iì] | quando | non appena | dopodich[eé] | poi | mentre | nel frattempo | utilizzando | aiutandovi )/i;
   var WE = { mettiamo: 'Metti', aggiungiamo: 'Aggiungi', copriamo: 'Copri', cuociamo: 'Cuoci', uniamo: 'Unisci', diamo: 'Dai', facciamo: 'Fai',
     prendiamo: 'Prendi', spegniamo: 'Spegni', accendiamo: 'Accendi', scegliamo: 'Scegli', stendiamo: 'Stendi', dividiamo: 'Dividi', sciogliamo: 'Sciogli',
-    rompiamo: 'Rompi', trasferiamo: 'Trasferisci', finiamo: 'Finisci', cospargiamo: 'Cospargi', condiamo: 'Condisci', ungiamo: 'Ungi', riponiamo: 'Riponi', togliamo: 'Togli', scoliamo: 'Scola', possiamo: null, siamo: null, abbiamo: null, vogliamo: null,
+    rompiamo: 'Rompi', riprendiamo: 'Riprendi', rimettiamo: 'Rimetti', apriamo: 'Apri', trasferiamo: 'Trasferisci', finiamo: 'Finisci', cospargiamo: 'Cospargi', condiamo: 'Condisci', ungiamo: 'Ungi', riponiamo: 'Riponi', togliamo: 'Togli', scoliamo: 'Scola', possiamo: null, siamo: null, abbiamo: null, vogliamo: null,
     dobbiamo: null, andiamo: null, vediamo: null, sappiamo: null, "facciamo": 'Fai' };
   function imperative(w) {
     var low = w.toLowerCase().replace(/[.,;:!?]+$/, '');
@@ -94,7 +99,7 @@
     if (/(rete|tevi)$/.test(low) || /^(potete|dovete|volete|sapete|avete|siete)$/.test(low)) return null;
     if (Object.prototype.hasOwnProperty.call(WE, low)) return WE[low];
     if (/iamo$/.test(low) && low.length > 6) {
-      var root = low.slice(0, -4), v2 = /(c|g|sc)$/.test(root) ? root + 'ia' : root + 'a';
+      var root = low.slice(0, -4), v2 = /(c|g|sc)$/.test(root) ? root + 'ia' : /(tt|nd|ss|gg|gn|rr|rd|rg|lv|ld|pr|ng)$/.test(root) ? root + 'i' : root + 'a';
       return v2.charAt(0).toUpperCase() + v2.slice(1);
     }
     var m = low.match(/^(.+?)(ate|ete|ite)(lo|la|li|le|ne|ci|gli|vi)?$/);
@@ -131,7 +136,7 @@
     return null;
   }
   var EN_VERBS = /^(mix|combine|add|stir|knead|let|cover|shape|divide|preheat|bake|cool|fold|rest|spray|score|place|transfer|weigh|whisk|pour|put|turn|cut|form|roll|stretch|dissolve|beat|cream|sift|heat|warm|remove|take|brush|sprinkle|dust|flatten|press|set|allow|prepare|make|combine|drain|chill|refrigerate|proof|slice|line|grease|oil|punch|deflate|measure|transfer|lift|invert|serve|dip|top|whip|blend|incorporate|rub|work|start|begin|leave|keep|repeat|check|slash|shape|dock|boil|simmer|fry|cook|toast)$/i;
-  var CONNECT = /\s+(e|ed|and|or|then|to|the|a|an|of|with|until|di|del|dello|della|dei|degli|delle|il|lo|la|che|con|per|in|nel|nello|al|allo|un|una|quando|se|when|if|on|onto|into|out|up|at|from|by|over|under|lightly|slightly|gently|well|about|each|every|sia|ben|piu|molto|bene|ancora|gia|non|ogni|ciascun\w*|prima|dopo|so|that|it|its|dans|un|une|des|les|le|du|de|et|ou|avec|pour|und|der|die|das|mit|den|dem|zu|ein|eine|fur|oder|bis|auf|your|whole|all|some|any|two|three|four|one|large|small|lower|upper|middle|\d[\d\-\u2013\/.,"\u201d']*|\w+['\u2019]s)$/i;
+  var CONNECT = /\s+(e|ed|and|or|then|to|the|a|an|of|with|until|di|del|dello|della|dei|degli|delle|il|lo|la|che|con|per|in|nel|nello|al|allo|un|una|quando|se|when|if|on|onto|into|out|up|at|from|by|over|under|lightly|slightly|gently|well|about|each|every|sia|ben|piu|molto|bene|ancora|gia|non|ogni|ciascun\w*|prima|dopo|so|that|it|its|da|su|sul|sulla|dal|dalla|degli|nella|alla|col|coi|tra|fra|sopra|sotto|dans|un|une|des|les|le|du|de|et|ou|avec|pour|und|der|die|das|mit|den|dem|zu|ein|eine|fur|oder|bis|auf|your|whole|all|some|any|two|three|four|one|large|small|lower|upper|middle|\d[\d\-\u2013\/.,"\u201d']*|\w+['\u2019]s)$/i;
   function langOf(text) {
     var w = ' ' + norm(text).replace(/[^a-z]+/g, ' ') + ' ';
     function n(list) { return list.reduce(function (c, x) { return c + (w.split(' ' + x + ' ').length - 1); }, 0); }
@@ -213,8 +218,7 @@
       phrase = trimTitle(first.split(STOP)[0].trim() || first, 5);
       phrase = phrase.charAt(0).toUpperCase() + phrase.slice(1);
     }
-    var w = phrase.split(/\s+/);
-    return w.length > 7 ? w.slice(0, 7).join(' ') : phrase;
+    return trimTitle(phrase, 7);
   }
 
   var HANDS = /\b(knead|kneading|mix|mixing|stir|stirring|whisk|whisking|beat|beating|blend|blending|boil|boiling|simmer|simmering|impast(?:a|ate|iamo|are|ando)|lavor(?:a|ate|are|ando|iamo)|mescol|frull|sbatt|mont(?:a|are|ate|iamo|ando)|bolli|knet|r\u00fchr|m\u00e9lang|p\u00e9trir|fouett)/i;
@@ -224,16 +228,17 @@
   function waitOf(text) {
     var ds = (RI.durations(text, true) || []).filter(function (d) {
       var pre = text.slice(0, d.at), sent = pre.slice(Math.max(pre.lastIndexOf('.'), pre.lastIndexOf('!'), pre.lastIndexOf('?')) + 1);
-      if (WORKING.test(text.slice(Math.max(0, d.at - 26), d.at))) return false;
+      var wpre = text.slice(Math.max(0, d.at - 26), d.at);
+      if (WORKING.test(wpre) && (d.max < 60 || /(da almeno|da circa|rinfrescat\w* da|since|for the past)\s*(circa |about )?$/i.test(wpre))) return false;
       if (HANDS.test(sent) && !RESTV.test(sent)) return false;
-      if (/(total of|in total|insgesamt|au total|every|each|ogni|toutes les|alle|check|from around|starting at|alternatively|o anche|or even|oppure|or up to|up to|fino a)\s*(about |around |circa |ca\. )?$/i.test(text.slice(Math.max(0, d.at - 24), d.at))) return false;
-      if (/intervals?|increments?|each side|per side|per lato|(?:minutes?|mins?)\s+into the/i.test(text.slice(d.at, d.at + 34))) return false;
+      if (/(total of|in total|insgesamt|au total|every|each|ogni|toutes les|alle|check|from around|starting at|alternatively|o anche|or even|oppure|fino a|primi|first|\/|\bo\b|\bor\b)\s*(about |around |at least |almeno |circa |ca\. )?$/i.test(text.slice(Math.max(0, d.at - 24), d.at))) return false;
+      if (/intervals?|increments?|each side|per side|per lato|(?:minutes?|mins?|hours?|hrs?)\s+(?:into the|of (?:rising|resting|proofing|chilling))/i.test(text.slice(d.at, d.at + 40))) return false;
       return true;
     }), night = false;
     night = text.split(/(?<=[.!?])\s+/).some(function (sn) { return NIGHT.test(sn) && !/(^|[(\s])(or|if|se|oppure|alternatively)\s/i.test(sn.slice(0, 14)); }) && !ds.some(function (d) { return d.min >= 360; });
     var sure = ds.filter(function (d) {
       var pre = text.slice(0, d.at), sent = pre.slice(Math.max(pre.lastIndexOf('.'), pre.lastIndexOf('!'), pre.lastIndexOf('?')) + 1);
-      return !/(^|\s)(se|if|nel caso|altrimenti|otherwise)\s/i.test(sent);
+      return !/(^|\s)(se|if|nel caso|altrimenti|otherwise|alternatively|in alternativa|oppure)\s/i.test(sent);
     });
     if (sure.length) ds = sure;
     // "after 20 minutes take out the small ones" or "after the 30 minutes" is a moment, not another wait
@@ -241,6 +246,13 @@
       var kept = ds.filter(function (d) { return !/(dopo|after|trascors\w*|già|already|only|at|turn(?:ing)?(?: it)?(?: at)?|halfway)\s*(i |le |circa |the )?$/i.test(text.slice(Math.max(0, d.at - 16), d.at)); });
       if (kept.length || night) ds = kept;
     }
+    ds = ds.reduce(function (acc, d) {
+      var pv = acc[acc.length - 1];
+      if (pv && /^[\d.,\s]*(?:minutes?|mins?|hours?|hrs?|h|ore|ora|minuti)?\s*(?:to|or|-|\u2013|\u2014|and up to|, up to|up to|or up to)\s*(?:about |around |circa )?$/i.test(text.slice(pv.at, d.at)) && !pv.merged) {
+        acc[acc.length - 1] = { at: pv.at, min: Math.min(pv.min, d.min), max: Math.max(pv.max, d.max), merged: true };
+      } else acc.push(d);
+      return acc;
+    }, []);
     if (!ds.length && !night) return { min: 5, target: 10, max: 20, written: false };
     var lo = 0, hi = 0;
     ds.forEach(function (d) { lo += d.min; hi += d.max; });
@@ -266,6 +278,7 @@
 
   // ---------- which ingredients a step uses ----------
   var SKIP = /^(di|del|della|dei|delle|degli|dello|al|alla|con|per|una|uno|the|and|of|temperatura|ambiente|rinfrescato|rinfrescata|volte|nell|arco|giornata|morbido|morbida|fino|fine|fresco|fresca|biologico|biologica|semolato|sultanina|circa|tre|come|scritto)$/;
+  function stemRe(w) { return new RegExp('(^|[^a-z])' + w + (w === 'lievi' ? '(?!t(?:ar|at|az|and|iam|ino|ano|a\\b))' : '')); }
   function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function stems(name) {
     var out = [];
@@ -278,7 +291,7 @@
   // percent off is fine), or, when the recipe never writes that weight, the step that names it with an action
   // ("add", "mix"). The same ingredient written twice (flour for two doughs) goes to the first and then the
   // second step that fits. An ingredient no step uses stays only in the full list.
-  var ACTION = /(uniam|mettiam|mescoliam|incorporiam|aggiungiam|versiam|sciogliam|impastiam|lavoriam|aggiung|unit[ei]|unisc|vers|incorpor|mescol|mett|add\b|pour|mix|combin|cospargh|condit|salat|bagn|spennell|ungete|infarin|stendete|sciogl)/;
+  var ACTION = /(brush|sprinkl|drizzl|spray|grease|coat|spennell|cospargh|uniam|mettiam|mescoliam|incorporiam|aggiungiam|versiam|sciogliam|impastiam|lavoriam|aggiung|unit[ei]|unisc|vers|incorpor|mescol|mett|add\b|pour|mix|combin|cospargh|condit|salat|bagn|spennell|ungete|infarin|stendete|sciogl)/;
   function assignItems(items, steps) {
     var texts = steps.map(function (s) { return norm(s.text); });
     steps.forEach(function (s) { s.items = []; });
@@ -291,12 +304,12 @@
       var sentences = tx.split(/[.;]/);
       return sentences.some(function (s) {
         var m = ACTION.exec(s);
-        return m && st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(s.slice(m.index)); });
+        return m && st.some(function (w) { return stemRe(w).test(s.slice(m.index)); });
       });
     }
     function naming(st) {   // the steps that name the ingredient, in order
       var out = [];
-      texts.forEach(function (tx, i) { if (st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); })) out.push(i); });
+      texts.forEach(function (tx, i) { if (st.some(function (w) { return stemRe(w).test(tx); })) out.push(i); });
       return out;
     }
     var groups = {};
@@ -370,7 +383,7 @@
       if (!it) return null;
       return (ents[key] = { parts: [it], used: 0 });
     }
-    function anyStem(tx, st) { return st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); }
+    function anyStem(tx, st) { return st.some(function (w) { return stemRe(w).test(tx); }); }
     steps.forEach(function (step, at) {
       var cl = clauses(norm(step.text));
       cl.forEach(function (sentence, ci) {
@@ -424,7 +437,7 @@
         if (mix) { bestPos = sentence.indexOf(noun); bestEnt = mix; }
         named.forEach(function (st) {
           st.forEach(function (w) {
-            var p = sentence.search(new RegExp('(^|[^a-z])' + w));
+            var p = sentence.search(stemRe(w));
             if (p > bestPos) { var e = ingEntity(st, at); if (e) { bestPos = p; bestEnt = e; } }
           });
         });
@@ -460,7 +473,7 @@
     stepLines = stepLines.filter(function (l) { return !(/:\s*$/.test(l) && l.length <= 60 && !/\d/.test(l)); });
     var dropped = [], kept = [];
     for (var i = 0; i < stepLines.length; i++) {
-      if (TAIL.test(stepLines[i])) { dropped = stepLines.slice(i); break; }
+      if (TAIL.test(stepLines[i]) || (/\?\s*$/.test(stepLines[i]) && !(RI.durations(stepLines[i]) || []).length)) { dropped = stepLines.slice(i); break; }
       var ssl = stepLines[i].split(/(?<=[.!?])\s+/), sk = -1;
       for (var q = 1; q < ssl.length && sk < 0; q++) if (/^(store|storage|leftovers?|keep (?:in|for|them)|refrigerate (?:leftover|any))/i.test(ssl[q])) sk = q;
       if (sk > 0) { kept.push(ssl.slice(0, sk).join(' ')); dropped = [ssl.slice(sk).join(' ')].concat(stepLines.slice(i + 1)); break; }
@@ -521,7 +534,7 @@
     });
     // a last sentence that only says it is ready is part of the step before
     var lastS = merged[merged.length - 1];
-    if (merged.length > 1 && lastS && !lastS.written && /(\u00e8 pronta|e pronta|sar\u00e0 pronto|pronto da|pronta da|buon appetito|is ready|ready to serve|enjoy)/i.test(lastS.text) && lastS.text.length < 160) {
+    if (merged.length > 1 && lastS && !lastS.written && (lastS.text.length < 130 || /(ecco|\u00e8 pronta|e pronta|sar\u00e0 pronto|pronto da|pronta da|buon appetito|is ready|ready to serve|enjoy)/i.test(lastS.text)) && lastS.text.length < 200) {
       merged[merged.length - 2].text += '\n' + lastS.text; merged.pop();
     }
     steps = merged;
@@ -549,7 +562,7 @@
     items.forEach(function (it) {
       if (taken.indexOf(it) >= 0) return;
       var st = stems(it.name.en);
-      var named = steps.filter(function (s2) { var tx = norm(s2.text); return st.length && st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); })[0];
+      var named = steps.filter(function (s2) { var tx = norm(s2.text); return st.length && st.some(function (w) { return stemRe(w).test(tx); }); })[0];
       if (named && !general) { named.items.push(it); taken.push(it); }
     });
     if (general) items.forEach(function (it) { if (taken.indexOf(it) < 0) general.items.push(it); });
@@ -560,7 +573,7 @@
       var st = stems(it.name.en);
       if (!st.length || optional.indexOf(it) >= 0 || /^(flour|water|starter|yeast|salt)$/.test(it.type || '')) return;
       var raw = items.some(function (o) { var so = stems(o.name.en); return o !== it && so.length > st.length && st.every(function (w) { return so.indexOf(w) >= 0; }); });
-      var named = tail.some(function (t2) { var tx = norm(t2.text); return st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); });
+      var named = tail.some(function (t2) { var tx = norm(t2.text); return st.some(function (w) { return stemRe(w).test(tx); }); });
       if (raw && named) optional.push(it);
     });
     steps.forEach(function (s) { s.items = (s.items || []).filter(function (it) { return optional.indexOf(it) < 0; }); });
@@ -573,6 +586,9 @@
   function toStaged(draft) {
     var T = function (s) { return { en: s, it: s }; };
     function wmark(str) {
+      str = str.replace(/(\d+(?:,\d+)?)\s*(?:-|\u2013|to)\s*(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, x, y, off, full) {
+        return /(impasto|dough|each|ciascun|cadauno|pezzo|piece)/i.test(full.slice(off + m.length, off + m.length + 30)) ? '{wr:' + x.replace(',', '.') + ':' + y.replace(',', '.') + '}' : m;
+      });
       return str.replace(/(\d+(?:,\d+)?)\s*(?:g|gr|grammi)(?![a-z])/gi, function (m, n, off, full) {
         var v = parseFloat(n.replace(',', '.')), near = full.slice(off + m.length, off + m.length + 30);
         var ok = (draft.items || []).some(function (i) { return i.g && Math.abs(i.g - v) <= Math.max(1, i.g * 0.02); }) || /(impasto|dough|each|ciascun|cadauno|pezzo|piece)/i.test(near);
