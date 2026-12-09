@@ -1112,7 +1112,6 @@
     btn.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>');
     var body = how.appendChild(el_('div', 'howbody')); body.hidden = !HOW_OPEN[s.id];
     body.appendChild(txt('p', '', L(s.istruzioni)));
-    noteLines(s).forEach(function (x) { body.appendChild(txt('p', 'signal', x)); });
     if (L(s.segnale)) body.appendChild(txt('p', 'signal', L(s.segnale)));
     btn.addEventListener('click', function () { body.hidden = !body.hidden; HOW_OPEN[s.id] = !body.hidden; });
   }

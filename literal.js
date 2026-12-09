@@ -211,9 +211,10 @@
   // sentences; one that has both "half" and "the rest" is cut at its "and" so each gets its own meaning
   function clauses(tx) {
     var out = [];
-    tx.split(/[.;\n]/).forEach(function (s) {
-      if (HALF.test(s) && REST.test(s)) s.split(/ e | and /).forEach(function (c) { out.push(c); });
-      else out.push(s);
+    out.idx = [];
+    tx.split(/[.;\n]/).forEach(function (s, k) {
+      if (HALF.test(s) && REST.test(s)) s.split(/ e | and /).forEach(function (c) { out.push(c); out.idx.push(k); });
+      else { out.push(s); out.idx.push(k); }
     });
     return out;
   }
@@ -239,7 +240,8 @@
     }
     function anyStem(tx, st) { return st.some(function (w) { return new RegExp('(^|[^a-z])' + w).test(tx); }); }
     steps.forEach(function (step, at) {
-      clauses(norm(step.text)).forEach(function (sentence) {
+      var cl = clauses(norm(step.text));
+      cl.forEach(function (sentence, ci) {
         var cutAt = sentence.search(CUT), head = cutAt >= 0 ? sentence.slice(0, cutAt) : sentence;
         var frac = HALF.test(head) ? 'half' : REST.test(head) ? 'rest' : null;
         if (frac && /(restant\w*|rimanent\w*|remaining|meta|half)\s+(del |of the )?(minut|ore\b|min\b|tempo|time|giorn|volt|cottura)/.test(head)) frac = null;
@@ -259,7 +261,7 @@
             var f = frac === 'half' ? 0.5 : 1 - target.used;
             if (f > 0.001 && target.parts.length) {
               step.notes.push({
-                type: frac, what: target.noun ? { en: target.noun, it: target.noun } : null,
+                sent: cl.idx[ci], type: frac, what: target.noun ? { en: target.noun, it: target.noun } : null,
                 parts: target.parts.filter(function (p) { return p.g != null; }).map(function (p) { return { name: p.name, g: Math.round(p.g * f * 10) / 10, type: p.type }; })
               });
               target.used = frac === 'half' ? target.used + 0.5 : 1;
@@ -370,6 +372,22 @@
   // the edited result, as a recipe made of blocks
   function toStaged(draft) {
     var T = function (s) { return { en: s, it: s }; };
+    function inline(s) {
+      var notes = (s.notes || []).filter(function (n) { return n.sent != null && n.parts && n.parts.length; });
+      if (!notes.length) return T(s.text);
+      var out = {};
+      ['en', 'it'].forEach(function (lg) {
+        var bits = String(s.text).split(/([.;\n])/);
+        notes.forEach(function (n) {
+          var at = n.sent * 2;
+          if (at >= bits.length) return;
+          var add = n.parts.map(function (q) { return ((q.name && (q.name[lg] || q.name.en)) || '') + ' {g:' + Math.round(q.g) + '}'; }).join(' · ');
+          bits[at] = bits[at].replace(/\s+$/, '') + ' (= ' + add + ')' + (bits[at].match(/\s+$/) || [''])[0];
+        });
+        out[lg] = bits.join('');
+      });
+      return out;
+    }
     var blockName = draft.name || 'Recipe';
     return {
       name: draft.name || '', finalBlock: 'main',
@@ -377,7 +395,7 @@
         id: 'main', name: T(blockName), consumed: false, needs: [], ingredients: draft.items,
         steps: draft.steps.map(function (s, i) {
           return {
-            id: 'step-' + (i + 1), name: T(s.name), instructions: T(s.text), signal: T(''),
+            id: 'step-' + (i + 1), name: T(s.name), instructions: inline(s), signal: T(''),
             minutes: { min: s.min, target: s.target, max: s.max }, temperatureFixed: !!s.fixed, photo: s.photo,
             items: s.items || [], notes: s.notes || [], uses: [], includes: []
           };
