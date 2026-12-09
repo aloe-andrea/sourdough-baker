@@ -76,16 +76,8 @@
   function gramsText(st) {
     return (st.grammi || []).map(itemLabel).join(' · ');
   }
-  function noteLines(st) {
-    var out = [];
-    (st.note || []).forEach(function (n) {
-      var list = (n.parts || []).map(itemLabel).join(' · ');
-      if (list) out.push(t(n.what ? (n.type === 'half' ? 'lit.noteHalfOf' : 'lit.noteRestOf') : (n.type === 'half' ? 'lit.noteHalf' : 'lit.noteRest'), { what: n.what ? L(n.what) : '', list: list }));
-    });
-    return out;
-  }
   function needList(st) {
-    var out = (st.grammi || []).map(itemLabel).concat(noteLines(st));
+    var out = (st.grammi || []).map(itemLabel);
     if (st.id === waterStepId()) out.push(t('step.water', { c: waterC().c }));
     return out;
   }
